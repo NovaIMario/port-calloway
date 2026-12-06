@@ -3,7 +3,11 @@
 // level at a time. Boxed in and stationary next to a police car means arrest.
 // When a car pulls up close, officers get out on foot: they run you down to arrest you, and at
 // high heat (or once you have turned violent) they open fire.
+// From four bars a helicopter joins in. It sees over the roofs, so the heat cannot drop while it
+// is overhead: outrun it in something fast, or bring it down.
 import { clamp, forwardOf, rightOf, mulberry32, wrapAngle } from './util.js';
+import { floorAt } from './aircraft.js';
+import { WATER_Y } from './city.js';
 import { followPath } from './traffic.js';
 import { heightAt } from './citygen.js';
 import { makePerson } from './peds.js';
@@ -15,6 +19,10 @@ const LOSE_TIME = [0, 9, 12, 15, 18, 22];
 const MAX_OFFICERS = 8;
 const UNIFORM = { shirt: 0x1d3a5c, trousers: 0x162236, hair: 0x101826, sleeves: true };
 const lerpAngle = (a, b, t) => a + wrapAngle(b - a) * t;
+// the helicopter: from this level up; sees this far (horizontally); flies this high over the
+// player and this far clear of the roofs; circles at this radius; once down, the next one waits
+// this long; heading home, it is gone this far away
+const CHOPPER = { level: 4, range: 110, height: 32, clearance: 16, orbit: 26, cool: 60, leave: 330 };
 
 export function levelFor(points) {
   let l = 0;
@@ -36,6 +44,9 @@ export class Police {
     this.patrolTarget = 2;
     this.disabled = false;
     this.hostile = 0; // seconds that officers shoot on sight at two bars, after the player turns violent
+    this.chopper = null;
+    this.chopperCool = 0;
+    this.chopperShot = 0;
   }
 
   units() { return this.world.vehicles.filter((v) => v.ai?.kind === 'police'); }
@@ -167,9 +178,10 @@ export class Police {
     const w = this.world, pl = w.player;
     if (this.disabled) return;
     this.hostile = Math.max(0, this.hostile - dt);
+    this.stepChopper(dt);
     const units = this.units();
     // can any unit see the player right now?
-    this.seen = this.level > 0 && this.canSee(pl.x, pl.z, 95);
+    this.seen = this.level > 0 && (this.chopperSees() || this.canSee(pl.x, pl.z, 95));
     if (this.level > 0) {
       if (this.seen) this.unseen = 0;
       else {
@@ -380,6 +392,115 @@ export class Police {
     } else if (hit.kind === 'ped' && !hit.target.cop) hurtPed(w, hit.target, 30, dir, o, { weapon: 'pistol' });
     o.shotT = 0.15;
     w.emit({ type: 'shot', by: o, weapon: 'pistol', x0: m.x, y0: m.y, z0: m.z, x1: hit.x, y1: hit.y, z1: hit.z, kind: hit.kind, tracer: true });
+  }
+
+  // ---- the helicopter ----
+  chopperSees() {
+    const c = this.chopper, pl = this.world.player;
+    return !!c && !c.ai.leaving && c.health > 0 && c.y > pl.y + 4 && Math.hypot(c.x - pl.x, c.z - pl.z) < CHOPPER.range;
+  }
+
+  spawnChopper() {
+    const w = this.world, pl = w.player;
+    const a = this.r() * Math.PI * 2, d = 230;
+    const x = pl.x + Math.sin(a) * d, z = pl.z + Math.cos(a) * d;
+    const y = Math.max(floorAt(w.city, w.grid, x, z) ?? WATER_Y, pl.y) + 45;
+    const v = w.addVehicle('skylark', x, z, a + Math.PI, { y, grounded: false, rotor: 1, driver: 'npc', color: 0x1d3a5c, locked: true });
+    v.ai = { kind: 'chopper', orbit: this.r() * Math.PI * 2, leaving: false };
+    this.chopper = v;
+    this.chopperShot = 3;
+    w.emit({ type: 'chopper', v });
+    return v;
+  }
+
+  stepChopper(dt) {
+    const w = this.world, pl = w.player;
+    this.chopperCool = Math.max(0, this.chopperCool - dt);
+    let c = this.chopper;
+    if (c && !w.vehicles.includes(c)) c = this.chopper = null;
+    if (c && (c.health <= 0 || c.sinking)) {
+      // shot down, or in the harbour: the crew are out of it and it falls
+      c.driver = null;
+      c.ai = null;
+      this.chopper = null;
+      this.chopperCool = CHOPPER.cool;
+      w.emit({ type: 'chopperDown', v: c });
+      return;
+    }
+    if (!c) {
+      if (this.level >= CHOPPER.level && this.chopperCool <= 0) this.spawnChopper();
+      return;
+    }
+    const ai = c.ai;
+    ai.leaving = this.level < CHOPPER.level;
+    let tx, tz;
+    if (ai.leaving) {
+      if (Math.hypot(c.x - pl.x, c.z - pl.z) > CHOPPER.leave) { w.removeVehicle(c); this.chopper = null; return; }
+      const a = Math.atan2(c.x - pl.x, c.z - pl.z);
+      tx = c.x + Math.sin(a) * 100; tz = c.z + Math.cos(a) * 100;
+    } else {
+      // circle the player, leading them a little when they are on the move
+      ai.orbit += dt * 0.3;
+      const v = pl.vehicle;
+      const vx = v ? v.vx : pl.vx || 0, vz = v ? v.vz : pl.vz || 0;
+      tx = pl.x + vx * 1.5 + Math.sin(ai.orbit) * CHOPPER.orbit;
+      tz = pl.z + vz * 1.5 + Math.cos(ai.orbit) * CHOPPER.orbit;
+    }
+    this.flyTo(c, tx, tz, pl.y + CHOPPER.height);
+    // a marksman in the open door
+    this.chopperShot -= dt;
+    if (!ai.leaving && this.chopperShot <= 0 && pl.health > 0 && !pl.down && this.chopperSees()) {
+      const d = Math.hypot(c.x - pl.x, c.y - pl.y, c.z - pl.z);
+      if (d < 90) { this.chopperShot = this.level >= 5 ? 1.2 : 2.2; this.shootFromAir(c, d); }
+    }
+  }
+
+  // Fly the helicopter towards (tx, tz), high enough to clear every roof on the way. It can stop
+  // in about 110 m from full speed, so anything it is not yet above within three seconds of
+  // flying makes it slow down and climb first.
+  flyTo(c, tx, tz, minY) {
+    const w = this.world, roofAt = (x, z) => floorAt(w.city, w.grid, x, z) ?? WATER_Y;
+    const dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz) || 1;
+    const speed = Math.hypot(c.vx, c.vz), soon = speed * 3 + 25;
+    let under = roofAt(c.x, c.z), route = under, blocked = false;
+    const look = (x, z, k) => {
+      const r = roofAt(x, z);
+      route = Math.max(route, r);
+      if (r + 4 > c.y && k < soon) blocked = true;
+    };
+    // along the straight line to the target, and along the way it is actually going
+    for (let i = 1, n = Math.min(15, Math.ceil(d / 20)); i <= n; i++) {
+      const k = Math.min(d, i * 20);
+      look(c.x + (dx / d) * k, c.z + (dz / d) * k, k);
+    }
+    if (speed > 1) for (const t of [0.5, 1, 2, 3]) look(c.x + c.vx * t, c.z + c.vz * t, speed * t);
+    const ty = Math.max(minY, under + CHOPPER.clearance, route + 10);
+    const err = wrapAngle(Math.atan2(dx, dz) - c.h);
+    c.input.yaw = clamp(-err * 2.5, -1, 1);
+    c.input.fwd = d > 4 ? clamp(d / 30, 0, 1) * clamp(Math.cos(err), 0, 1) : 0;
+    if (blocked) c.input.fwd = Math.min(c.input.fwd, 0.15);
+    c.input.lift = clamp((ty - c.y) / 5, -1, 1);
+  }
+
+  shootFromAir(c, d) {
+    const w = this.world, pl = w.player, rt = rightOf(c.h);
+    const m = { x: c.x + rt.x * 1.1, y: c.y + 1.2, z: c.z + rt.z * 1.1 };
+    const v = pl.vehicle;
+    const acc = clamp(0.5 - d * 0.004 - (v ? v.speed : pl.speed) * 0.025, 0.06, 0.5);
+    let tx = pl.x, ty = v ? v.y + 0.8 : pl.y + (pl.down ? 0.3 : 1.15), tz = pl.z;
+    if (this.r() > acc) {
+      const a = this.r() * Math.PI * 2, off = 1 + this.r() * 2.2;
+      tx += Math.cos(a) * off; tz += Math.sin(a) * off;
+    }
+    const l = Math.hypot(tx - m.x, ty - m.y, tz - m.z) || 1;
+    const dir = { x: (tx - m.x) / l, y: (ty - m.y) / l, z: (tz - m.z) / l };
+    const hit = castRay(w, m, dir, 130, c);
+    if (hit.kind === 'player') hurtPlayer(w, 9 + this.r() * 5, c);
+    else if (hit.kind === 'vehicle') {
+      shootVehicle(w, hit.target, 14, c);
+      if (hit.target === v && this.r() < 0.35) hurtPlayer(w, 5, c);
+    } else if (hit.kind === 'ped' && !hit.target.cop) hurtPed(w, hit.target, 34, dir, c, { weapon: 'rifle' });
+    w.emit({ type: 'shot', by: c, weapon: 'rifle', x0: m.x, y0: m.y, z0: m.z, x1: hit.x, y1: hit.y, z1: hit.z, kind: hit.kind, tracer: true });
   }
 
   arrestCheck(dt) {

@@ -5,6 +5,7 @@ import { onRoad } from '../js/city.js';
 import { World } from '../js/world.js';
 import { Traffic } from '../js/traffic.js';
 import { Police, levelFor, LEVELS } from '../js/police.js';
+import { shootVehicle } from '../js/combat.js';
 
 const city = generateCity();
 const DT = 1 / 60;
@@ -92,4 +93,65 @@ test('out of sight for long enough, the heat drops away', () => {
   for (; t < 30 && police.level > 0; t += DT) { world.update(DT, IDLE, 0); world.events.length = 0; }
   assert.equal(police.level, 0);
   assert.ok(t > 8 && t < 12, `lost the heat after ${t.toFixed(1)} s`);
+});
+
+// Only the helicopter can see the player: no police cars (so no officers on foot either).
+function airOnly(world, police, seconds, each = () => {}) {
+  for (let t = 0; t < seconds; t += DT) {
+    for (const v of police.units()) world.removeVehicle(v);
+    world.update(DT, IDLE, 0);
+    const stop = each(t, world.events);
+    world.events.length = 0;
+    if (stop) return t;
+  }
+  return null;
+}
+
+test('at four bars a police helicopter arrives, circles overhead and keeps the heat up by itself', () => {
+  const { world, police } = setup(3, 50);
+  const pl = world.player;
+  police.setLevel(4);
+  let arrived = null, lowest = Infinity, overStreet = Infinity, widest = 0;
+  airOnly(world, police, 60, (t) => {
+    const c = police.chopper;
+    assert.ok(c, 'no helicopter');
+    const d = Math.hypot(c.x - pl.x, c.z - pl.z);
+    if (arrived === null && d < 45) arrived = t;
+    if (arrived !== null) { lowest = Math.min(lowest, c.alt); overStreet = Math.min(overStreet, c.y - pl.y); widest = Math.max(widest, d); }
+  });
+  assert.ok(arrived !== null && arrived < 20, `arrived after ${arrived} s`);
+  assert.ok(lowest > 5, `came within ${lowest.toFixed(1)} m of a roof`);
+  assert.ok(overStreet > 25, `only ${overStreet.toFixed(1)} m over the street`);
+  assert.ok(widest < 60, `strayed ${widest.toFixed(0)} m away`);
+  assert.equal(police.level, 4, 'the heat dropped under the helicopter');
+});
+
+test('the helicopter can be outrun, it leaves when the heat drops, and it comes down when shot', () => {
+  const { world, police } = setup(3, 50);
+  const pl = world.player;
+  police.setLevel(4);
+  airOnly(world, police, 30, () => Math.hypot(police.chopper.x - pl.x, police.chopper.z - pl.z) < 40);
+  // shot down: it falls, and no other one comes for a while
+  const c = police.chopper;
+  shootVehicle(world, c, 800, pl); // a rocket, or about twenty carbine rounds
+  let down = false;
+  airOnly(world, police, 12, (t, events) => { if (events.some((e) => e.type === 'chopperDown' && e.v === c)) down = true; });
+  assert.ok(down, 'no chopperDown event');
+  assert.equal(police.chopper, null);
+  assert.ok(c.sinking || c.alt < 1, `still ${c.alt.toFixed(1)} m up`);
+  assert.ok(c.wrecked, 'it did not burn out');
+  // the next one: the heat falls below four bars and it heads off
+  police.chopperCool = 0;
+  airOnly(world, police, 30, () => police.chopper && Math.hypot(police.chopper.x - pl.x, police.chopper.z - pl.z) < 40);
+  const next = police.chopper;
+  assert.ok(next && next !== c);
+  police.level = 3; police.points = LEVELS[3]; // the heat cools a bar, as it does out of sight
+  const gone = airOnly(world, police, 30, () => !police.chopper);
+  assert.ok(gone !== null, 'it never left');
+  assert.ok(!world.vehicles.includes(next));
+  // outrunning: far enough away, it can't see you, and the heat starts to cool
+  police.setLevel(4);
+  airOnly(world, police, 30, () => police.chopper && police.chopperSees());
+  pl.x += 300;
+  assert.equal(police.chopperSees(), false);
 });

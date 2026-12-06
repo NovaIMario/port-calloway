@@ -137,6 +137,13 @@ export class Peds {
     }
     if (p.cop || p.dead) return; // the police move their own officers
     let tx, tz, speed;
+    if (p.state === 'hail') {
+      // waiting at the kerb for a taxi, arms up
+      p.speed = 0; p.swing = 0;
+      p.h = lerpAngle(p.h, p.faceH ?? p.h, 1 - Math.exp(-8 * dt));
+      return;
+    }
+    if (p.state === 'board') { tx = p.tx ?? p.x; tz = p.tz ?? p.z; speed = 2.4; } // walking to the taxi
     if (p.state === 'fight') {
       const pl = w.player;
       p.fightT -= dt;
@@ -165,7 +172,7 @@ export class Peds {
     } else if (p.state === 'cross') {
       tx = p.tx; tz = p.tz; speed = p.walk * 1.25;
       if (Math.hypot(tx - p.x, tz - p.z) < 0.8) { p.state = 'walk'; p.loop = p.nextLoop; p.s = nearestS(p.loop.L, p.x, p.z); }
-    } else if (p.state !== 'fight') {
+    } else if (p.state !== 'fight' && p.state !== 'board') {
       if (!p.loop || p.state === 'return') {
         const o = this.regionAt(p.x, p.z) || this.nearestLoop(p.x, p.z);
         if (!o) return;
@@ -228,7 +235,7 @@ export class Peds {
   stream() {
     const w = this.world, pl = w.player;
     const far = (p) => Math.hypot(p.x - pl.x, p.z - pl.z);
-    w.peds = w.peds.filter((p) => far(p) < 135);
+    w.peds = w.peds.filter((p) => p.fare || far(p) < 135); // someone waiting for your taxi stays put
     // a lot of bodies about: tidy away the ones furthest off
     const dead = w.peds.filter((p) => p.dead);
     if (dead.length > MAX_BODIES) {

@@ -27,6 +27,8 @@ Everything is original and generated in code: the city, the cars, the people, th
   - From three bars, or sooner if you get violent in front of them, the officers shoot.
   - Shops won't serve you while you're wanted.
   - Bea's garage will respray your car to clear low heat.
+  - From four bars a **police helicopter** joins the chase. It is a real Skylark flown by the AI through the same flight physics as yours, so it climbs over towers, circles you and can crash. A marksman fires from the door, and at night a searchlight follows you. While it can see you, the heat can't cool. Outrun it in something fast or shoot it down; another one comes a minute later.
+- **Taxi work.** About one car in ten is a Calloway Cab. Drive one and people wave you down from the kerb. Pull up beside them, then get them where they're going before the meter runs out. The fare depends on the distance and the tip on the time left, and every knock costs part of the tip. Every fifth fare in a row pays a bonus. The ride ends if the police get on your tail, if you leave the cab or if it's wrecked.
 - **Seven story jobs:** a road test against the clock, stealing back a debt, a van delivery that goes wrong, a street race against three rivals, tailing Halloran, and a heist finale.
 - **Day and night** with a sky shader, lit windows, street lamps and moonlight.
 - **Three radio stations** that compose music as you drive (pop, lo-fi and house), plus a synthesised engine, tyre screech, sirens and crashes.
@@ -76,7 +78,8 @@ Let go of everything and the helicopter hovers; the plane keeps flying at cruise
   - `combat.js`: weapons, ray casts against people, cars and buildings, damage and pickups
   - `shops.js`: what each shop sells and what buying does. `shopui.js` draws the shop menu.
   - `missions.js`: data-driven story runner. `jobs.js` connects it to the game.
-- Rendering (`js/render/`) merges the city into a few hundred draw calls, instances the props and crowds, and uses canvas-generated textures.
+  - `taxi.js`: the taxi job, from finding someone to wave you down to paying the fare
+- Rendering (`js/render/`) merges the city into a few hundred draw calls, instances the props and crowds, and uses canvas-generated textures. The helicopter's searchlight is a spot light plus an additive cone, kept in the scene and dark by day so the shaders never recompile.
 - Audio (`audio.js`) is Web Audio synthesis only.
 
 ## Tests
@@ -85,12 +88,14 @@ Let go of everything and the helicopter hovers; the plane keeps flying at cruise
 node --test
 ```
 
-There are 53 tests. They cover:
+There are 62 tests. They cover:
 
 - city generation: connectivity, no overlaps, places next to roads
 - driving physics
 - traffic following lanes and obeying lights
 - police chases, arrests and officers on foot
+- the police helicopter: arriving, keeping clear of roofs, holding the heat, leaving and being shot down
+- taxi fares: hailing, pick-up, pay, tips, streaks, and losing a fare to the clock, the police or leaving the cab
 - combat: ray hits, damage, reloads, shotguns, headshots, armour, the bat, rockets, grenades and the sniper scope
 - flying: take-off, hovering, landing on roofs, parachutes, plane landings and crashes
 - shops: purchases, robberies, cars and where things are placed

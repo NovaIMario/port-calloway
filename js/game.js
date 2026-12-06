@@ -8,14 +8,22 @@ import { Combat, WEAPONS, GUNS, ARMS, blast } from './combat.js';
 import { shopItems, purchase } from './shops.js';
 import { MissionRunner, MISSIONS } from './missions.js';
 import { JobContext } from './jobs.js';
+import { Taxi } from './taxi.js';
 import { Effects } from './render/effects.js';
 import { Markers } from './render/markers.js';
+import { Searchlight } from './render/searchlight.js';
 import { GameAudio } from './audio.js';
 import { heightAt, rampHeight } from './citygen.js';
 import { MODELS } from './physics.js';
 import { forwardOf, rightOf } from './util.js';
 
 const SAVE_KEY = 'port-calloway-save-1';
+const FARE_LOST = {
+  late: 'Too slow: they got out and walked.',
+  heat: 'Nobody rides with the police on your tail.',
+  left: 'You walked off and left your passenger.',
+  wreck: 'The cab is wrecked.',
+};
 const SHOP_REACH = 1.3; // how close to a shop door you walk to go in
 
 // What the controls are for the aircraft you just climbed into, on the device being used.
@@ -44,8 +52,12 @@ export class Game {
     this.combat = new Combat(world);
     this.jobs = new JobContext(this);
     this.missions = new MissionRunner(this.jobs);
+    this.taxi = new Taxi(world, this.peds);
+    this.taxiText = null; // the taxi line on screen, so it is only set when it changes
+    this.taxiTold = false;
     this.effects = new Effects(gfx.scene);
     this.markers = new Markers(gfx.scene);
+    this.searchlight = new Searchlight(gfx.scene);
     this.audio = new GameAudio();
     this.stunts = new Set();
     this.timer = null;
@@ -70,6 +82,7 @@ export class Game {
     const data = {
       cash: p.cash, done: [...this.missions.done], stunts: [...this.stunts], tod: this.world.tod,
       arms: p.arms, weapon: p.weapon, armour: p.armour, garage: p.garage, outfits: p.outfits, outfit: p.outfit,
+      taxi: { trips: this.taxi.trips, best: this.taxi.best, earned: this.taxi.earned },
     };
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { /* private mode */ }
   }
@@ -91,6 +104,7 @@ export class Game {
       p.garage = (s.garage || []).filter((g) => MODELS[g.model]);
       p.outfits = s.outfits?.length ? s.outfits : ['harbour'];
       p.outfit = p.outfits.includes(s.outfit) ? s.outfit : 'harbour';
+      if (s.taxi) Object.assign(this.taxi, { trips: s.taxi.trips | 0, best: s.taxi.best | 0, earned: s.taxi.earned | 0 });
       if (this.missions.done.has('homecoming')) {
         const g = w.city.pois.garage;
         w.spawnPlayer(g.x + 6, g.z + 2, 0);
@@ -203,7 +217,7 @@ export class Game {
 
   fillProgress(el) {
     const done = MISSIONS.filter((m) => this.missions.done.has(m.id)).length;
-    el.innerHTML = `Story: ${done} of ${MISSIONS.length} jobs<br>Stunt jumps: ${this.stunts.size} of ${this.world.city.ramps.length}<br>Cash: $${this.world.player.cash.toLocaleString('en-GB')}`;
+    el.innerHTML = `Story: ${done} of ${MISSIONS.length} jobs<br>Stunt jumps: ${this.stunts.size} of ${this.world.city.ramps.length}<br>Taxi fares: ${this.taxi.trips} (best streak ${this.taxi.best})<br>Cash: $${this.world.player.cash.toLocaleString('en-GB')}`;
     document.getElementById('restart-mission').hidden = !this.missions.active;
   }
 
@@ -221,10 +235,13 @@ export class Game {
     this.gunfireReport -= dt;
     this.jobs.update(dt);
     this.missions.update(dt);
-    if (!this.missions.active && this.respawn <= 0) {
+    // taxi work, while no story job is running and nobody is after you
+    this.taxi.update(dt, this.missions.active ? 'mission' : this.police.level > 0 ? 'heat' : this.respawn > 0 || p.health <= 0 ? 'down' : null);
+    if (!this.missions.active && this.respawn <= 0 && !this.taxi.busy) {
       const m = this.missions.startable(p.x, p.z);
       if (m) this.missions.start(m);
     }
+    this.taxiHud();
     this.handleEvents();
     this.checkShops();
     if (p.health <= 0 && this.respawn <= 0) {
@@ -237,6 +254,30 @@ export class Game {
     this.emitEffects(dt);
     this.saveTimer -= dt;
     if (this.saveTimer <= 0) { this.saveTimer = 20; this.writeSave(); }
+  }
+
+  // The taxi job's line and meter. While a story job runs, the line is the story's.
+  taxiHud() {
+    if (this.missions.active) { this.taxiText = null; return; }
+    const text = this.taxi.objective();
+    if (text !== this.taxiText) { this.taxiText = text; this.hud.setObjective(text); }
+    this.timer = this.taxi.ride ? Math.max(0, this.taxi.ride.t) : null;
+  }
+
+  onTaxi(e) {
+    switch (e.what) {
+      case 'say': this.hud.subtitle('Passenger', e.text, 3.5); break;
+      case 'pickup': this.audio.door(); break;
+      case 'paid': {
+        const parts = [`fare $${e.fare}`, `tip $${e.tip}`];
+        if (e.bonus) parts.push(`${e.streak} in a row: $${e.bonus}`);
+        this.hud.banner(`Fare paid +$${e.total.toLocaleString('en-GB')}`, parts.join(' · '), 3.5, 'good');
+        this.audio.cash();
+        this.writeSave();
+        break;
+      }
+      case 'failed': if (FARE_LOST[e.reason]) this.hud.banner('Fare lost', FARE_LOST[e.reason], 3, 'bad'); break;
+    }
   }
 
   garageRespray() {
@@ -399,7 +440,14 @@ export class Game {
         case 'enter':
           this.audio.door();
           if (e.v.m.air && mine(e.v)) this.hud.notice(flightHelp(e.v.m, this.device), 9);
+          if (mine(e.v) && e.v.model === 'cab' && !this.taxiTold && !this.missions.active) {
+            this.taxiTold = true;
+            this.hud.notice('Taxi work: in a cab, people wave you down from the kerb. Pull up beside one and take them where they ask.', 7);
+          }
           break;
+        case 'taxi': this.onTaxi(e); break;
+        case 'chopper': this.hud.notice('Police helicopter overhead. Outrun it in something fast, or bring it down.', 5); break;
+        case 'chopperDown': this.hud.banner('Police helicopter down', '', 3, 'info'); break;
         case 'exit': this.audio.door(); break;
         case 'chute':
           this.audio.whoosh(1);
@@ -532,6 +580,9 @@ export class Game {
       for (const v of this.police.units()) out.push({ x: v.x, z: v.z, kind: 'police' });
       for (const o of this.police.officers()) if (!o.dead) out.push({ x: o.x, z: o.z, kind: 'police', small: true });
     }
+    const ch = this.police.chopper;
+    if (ch) out.push({ x: ch.x, z: ch.z, kind: 'police' });
+    for (const m of this.taxi.marks()) out.push({ x: m.x, z: m.z, kind: 'mission', big: true, label: full ? (this.taxi.ride ? this.taxi.ride.to.name : 'Taxi fare') : null });
     for (const v of this.world.vehicles) if (v.personal && !v.wrecked && v !== this.world.player.vehicle) out.push({ x: v.x, z: v.z, kind: 'friend' });
     for (const s of this.world.city.shops) out.push({ x: s.x, z: s.z, kind: s.kind, shop: true, label: full ? s.name : null });
     for (const id of ['heliport', 'airstrip']) { const q = this.world.city.pois[id]; out.push({ x: q.x, z: q.z, kind: 'air', local: true, label: full ? q.name : null }); }
@@ -551,6 +602,21 @@ export class Game {
     hl.position.set(v.x + f.x * nose, v.y + 0.85, v.z + f.z * nose);
     hl.target.position.set(v.x + f.x * (nose + 26), v.y - 0.6, v.z + f.z * (nose + 26));
     hl.intensity = env.night * 140;
+  }
+
+  // The police helicopter's searchlight: on you while it can see you, sweeping the streets when not.
+  chopperLight(env) {
+    const c = this.police.chopper, w = this.world, p = w.player;
+    if (!c || c.health <= 0) { this.searchlight.update(null); return; }
+    let to;
+    if (this.police.chopperSees()) {
+      const v = p.vehicle;
+      to = v ? { x: v.x, y: v.y, z: v.z } : { x: p.x, y: p.y, z: p.z };
+    } else {
+      const a = w.time * 0.8, x = c.x + Math.sin(a) * 20, z = c.z + Math.cos(a) * 20;
+      to = { x, y: heightAt(w.city, x, z) ?? 0, z };
+    }
+    this.searchlight.update({ x: c.x, y: c.y - 0.3, z: c.z }, to, env.night);
   }
 
   // The person a hip-fired (or gamepad-aimed) shot would go to, as a point on screen.
@@ -584,11 +650,12 @@ export class Game {
     for (const m of this.props.lampMats) m.emissiveIntensity = env.night * 2;
     this.props.pools.opacity = env.night * 0.7;
     this.headlights(env);
+    this.chopperLight(env);
     this.props.updateSignals(w.time);
     this.meshes.water.material.map.offset.set(w.time * 0.004, w.time * 0.0025);
     this.effects.update(dt);
     const ground = (x, z) => heightAt(w.city, x, z);
-    const marks = this.jobs.marks.map((m) => (m.vehicle ? { ...m, y: m.y ?? 0 } : m));
+    const marks = [...this.jobs.marks, ...this.taxi.marks()].map((m) => (m.vehicle ? { ...m, y: m.y ?? 0 } : m));
     this.markers.set(marks, w.time, ground);
     const beacons = this.missions.active ? [] : this.missions.available().filter((m) => m.giver).map((m) => ({ ...this.jobs.point(m.start), letter: m.giver[0] }));
     this.markers.setBeacons(beacons, w.time, ground);
