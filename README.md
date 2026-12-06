@@ -4,6 +4,8 @@ An open-world driving and action game that runs in the browser. You play Ash, ba
 
 **Play it:** https://novaimario.github.io/port-calloway/
 
+![Night in Ferris Park: the police helicopter's searchlight finds the player, with the city lit up behind](docs/hero.png)
+
 Everything is original and generated in code: the city, the cars, the people, the textures, the sound effects and the music on the car radio. The game uses no image or audio files.
 
 ## What's in it
