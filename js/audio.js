@@ -1,5 +1,6 @@
-// All sound is synthesised with the Web Audio API: engine, tyres, sirens, crashes, and three
-// radio stations that compose their own music as you drive.
+// All sound is synthesised with the Web Audio API: engines (cars and boats), tyres, sirens,
+// crashes, rain and thunder, gulls, and three radio stations that compose their own music as you
+// drive.
 import { clamp, mulberry32 } from './util.js';
 
 const STATIONS = [
@@ -11,7 +12,7 @@ const STATIONS = [
 const PROGRESSIONS = [[0, 5, 3, 4], [0, 3, 4, 4], [5, 3, 0, 4], [0, 4, 5, 3], [0, 5, 1, 4], [3, 4, 0, 0]];
 const MAJOR = [0, 2, 4, 5, 7, 9, 11], MINOR = [0, 2, 3, 5, 7, 8, 10];
 const GEARS = [0, 11, 20, 30, 42, 56, 80, 96];
-const ENGINE_NOTE = { van: 34, armored: 34, sports: 58, gt: 54, super: 64, hyper: 70 }; // base pitch, Hz
+const ENGINE_NOTE = { van: 34, armored: 34, sports: 58, gt: 54, super: 64, hyper: 70, speedboat: 40, jetski: 66 }; // base pitch, Hz
 // gunshots: [noise length s, loudness, filter, cutoff Hz, thump from Hz, thump length s]
 const GUNS = {
   pistol: [0.14, 0.55, 'bandpass', 1700, 190, 0.1],
@@ -66,6 +67,11 @@ export class GameAudio {
     this.whine.o.type = 'sine'; this.whine.o.frequency.value = 900; this.whine.g.gain.value = 0;
     this.whine.o.connect(this.whine.g); this.whine.g.connect(this.sfx); this.whine.o.start();
     this.wind = this.loopNoise('lowpass', 500, 0.7);
+    // rain: a hiss, and a low patter that grows in a downpour (and drums on a car roof)
+    this.rainHiss = this.loopNoise('highpass', 2600, 0.4);
+    this.rainLow = this.loopNoise('lowpass', 1100, 0.6);
+    // water rushing past a hull
+    this.hull = this.loopNoise('bandpass', 650, 0.8);
     this.horn = { a: ctx.createOscillator(), b: ctx.createOscillator(), g: ctx.createGain(), f: ctx.createBiquadFilter() };
     this.horn.a.type = this.horn.b.type = 'square';
     this.horn.a.frequency.value = 392; this.horn.b.frequency.value = 494;
@@ -106,7 +112,18 @@ export class GameAudio {
     if (this.showName > 0) this.showName -= dt;
     if (!this.ctx || this.ctx.state !== 'running') return;
     const p = world.player, v = p.vehicle;
-    if (v && !v.wrecked && v.m.air === 'plane') {
+    if (v && !v.wrecked && v.m.boat) {
+      // an outboard (or a jet ski's engine): it revs with the throttle as much as with the speed
+      const thr = Math.max(v.input.throttle, v.input.brake * 0.6), k = v.speed / v.m.top;
+      const rpm = clamp(0.25 + thr * 0.55 + k * 0.55, 0, 1.3), base = ENGINE_NOTE[v.m.kind] ?? 44;
+      this.set(this.eng.a.frequency, base * (1 + rpm * 1.7));
+      this.set(this.eng.b.frequency, base * (1 + rpm * 1.7) * 0.5);
+      this.set(this.eng.f.frequency, 280 + rpm * 1100);
+      this.set(this.eng.g.gain, (0.05 + thr * 0.08 + rpm * 0.03) * (v.health > 0 ? 1 : 0.3));
+      this.set(this.screech.g.gain, 0);
+      this.set(this.wind.g.gain, clamp(v.speed / 70, 0, 0.18));
+      this.set(this.horn.g.gain, v.horn ? 0.08 : 0, 0.01);
+    } else if (v && !v.wrecked && v.m.air === 'plane') {
       // a propeller drone that rises with the throttle
       const r = v.rotor, f = 30 + r * 72;
       this.set(this.eng.a.frequency, f);
@@ -155,6 +172,17 @@ export class GameAudio {
     this.set(this.chopDepth.gain, r * 0.14);
     this.set(this.whine.g.gain, r * 0.012);
     if (heli) { this.set(this.chopLfo.frequency, 4 + heli.rotor * 14); this.set(this.whine.o.frequency, 300 + heli.rotor * 700); }
+    // a boat's hull slapping through the water; a deeper horn on the water
+    const boat = v?.m.boat && !v.wrecked;
+    this.set(this.hull.g.gain, boat ? clamp(v.speed / 28, 0, 1) * 0.16 : 0, 0.15);
+    this.set(this.hull.f.frequency, 500 + (boat ? v.speed * 25 : 0), 0.2);
+    this.set(this.horn.a.frequency, boat ? 196 : 392, 0.01);
+    this.set(this.horn.b.frequency, boat ? 247 : 494, 0.01);
+    // rain: inside a car it drums on the roof, so it's duller and louder
+    const rain = world.weather?.rain ?? 0, roof = !!v && !v.m.boat;
+    this.set(this.rainHiss.g.gain, rain * (roof ? 0.02 : 0.07), 0.4);
+    this.set(this.rainLow.g.gain, rain * (roof ? 0.16 : 0.07), 0.4);
+    this.set(this.rainLow.f.frequency, roof ? 700 : 1100, 0.3);
     // the nearest police siren
     let near = 0;
     if (police.level > 0) for (const u of police.units()) if (u.siren) near = Math.max(near, 1 - Math.hypot(u.x - p.x, u.z - p.z) / 160);
@@ -340,4 +368,48 @@ export class GameAudio {
     else this.noiseHit(t, 0.12, 0.08 * near, 'bandpass', 700, this.sfx);
   }
   pickup() { this.sweep(660, 990, 0.08, 0.1); setTimeout(() => this.sweep(990, 1320, 0.1, 0.08), 70); }
+
+  // Thunder: a crack if the strike was close, then a long low rumble, arriving `delay` seconds
+  // after the flash (sound is slow: about three seconds a kilometre).
+  thunder(delay, dist) {
+    if (!this.ok()) return;
+    const t = this.ctx.currentTime + delay, near = clamp(1 - dist / 800, 0.1, 1);
+    if (dist < 300) this.noiseAt(t, 0.25, 0.5 * near, 'highpass', 900);
+    this.noiseAt(t + 0.05, 2.5 + (1 - near) * 2, 0.75 * near, 'lowpass', 180 + near * 160);
+    this.noiseAt(t + 0.4 + Math.random() * 0.5, 1.6, 0.45 * near, 'lowpass', 120);
+  }
+
+  noiseAt(t, dur, vol, type, freq) {
+    const ctx = this.ctx, src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = this.noise;
+    f.type = type; f.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.08, dur * 0.1));
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    src.connect(f); f.connect(g); g.connect(this.sfx);
+    src.loop = true;
+    src.start(t, Math.random()); src.stop(t + dur + 0.05);
+  }
+
+  // A gull's cry: up, then a long falling call.
+  gull(near = 1) {
+    if (!this.ok() || near <= 0) return;
+    const v = 0.035 * near;
+    this.sweep(1500, 2200, 0.1, v, 'triangle');
+    setTimeout(() => this.sweep(2200, 1250, 0.38, v * 0.9, 'triangle'), 110);
+    if (Math.random() < 0.5) setTimeout(() => this.sweep(2000, 1300, 0.25, v * 0.7, 'triangle'), 560);
+  }
+
+  // Wings clattering as birds take off.
+  flutter(near = 1) {
+    if (!this.ok() || near <= 0) return;
+    const t = this.ctx.currentTime;
+    for (let k = 0; k < 7; k++) this.noiseHit(t + k * 0.045 + Math.random() * 0.02, 0.03, 0.12 * near, 'bandpass', 1100 + Math.random() * 500, this.sfx);
+  }
+
+  // Someone dialling the police: three quick tones.
+  dial(near = 1) {
+    if (!this.ok() || near <= 0) return;
+    [0, 0.13, 0.26].forEach((d, i) => setTimeout(() => this.beep(1180 + i * 90, 0.07, 0.035 * near), d * 1000));
+  }
 }

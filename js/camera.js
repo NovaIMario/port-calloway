@@ -2,6 +2,13 @@
 // over-the-shoulder view while aiming. It pulls in when a building is between it and the player.
 import * as THREE from 'three';
 import { clamp, wrapAngle, forwardOf, rightOf } from './util.js';
+import { WATER_Y, CANAL, BRIDGES, HALF_ROAD, SIDEWALK, line } from './city.js';
+
+// Near one of the bridges over the canal (within `pad` metres of the deck's edge).
+function nearDeck(x, z, pad) {
+  if (x < CANAL.x0 - 3 || x > CANAL.x1 + 3) return false;
+  return BRIDGES.some((j) => Math.abs(z - line(j)) <= HALF_ROAD + SIDEWALK + pad);
+}
 
 const MODES = [
   { dist: 7.2, height: 2.4, look: 1.3 },
@@ -115,7 +122,10 @@ export class CameraRig {
       if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * (player.aiming ? 10 : 3)); this.camera.updateProjectionMatrix(); }
     }
     this.clip(clipFrom, desired);
-    if (desired.y < -1) desired.y = -1;
+    // never under the water; and a boat going under a bridge keeps the camera down below the deck
+    const boat = v?.m.boat;
+    if (desired.y < (boat ? WATER_Y + 0.9 : -1)) desired.y = boat ? WATER_Y + 0.9 : -1;
+    if (boat && (nearDeck(v.x, v.z, 8) || nearDeck(desired.x, desired.z, 3))) desired.y = Math.min(desired.y, -1.25);
     if (this.snapNext) { this.pos.copy(desired); this.look.copy(look); this.snapNext = false; }
     this.pos.lerp(desired, 1 - Math.exp(-rate * dt));
     this.look.lerp(look, 1 - Math.exp(-lookRate * dt));

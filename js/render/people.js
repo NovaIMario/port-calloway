@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { SKIN, SHIRTS, TROUSERS, HAIR } from '../looks.js';
 import { WEAPONS } from '../combat.js';
 import { gunGeometry, gunMaterial } from './guns.js';
+import { Geo } from './geo.js';
 export { SKIN, SHIRTS, TROUSERS, HAIR };
 
 const PARTS = {
@@ -19,6 +20,20 @@ const NAMES = Object.keys(PARTS);
 const HAND = [0, -0.6, 0]; // where a gun sits, from the shoulder of a straight arm
 const PUNCH = WEAPONS.fist.swing, BAT_SWING = WEAPONS.bat.swing;
 const HELD = ['bat', 'pistol', 'smg', 'shotgun', 'rifle', 'sniper', 'launcher', 'grenade'];
+const PHONE_AT = [0, -0.6, 0.06]; // a phone held up at arm's length, from the shoulder
+let brolly = false;               // the person being posed is holding up an umbrella
+
+// An umbrella: an eight-panel canopy on a stick, from the hand (y = 0) upwards.
+function umbrellaGeometry() {
+  const g = new Geo(), n = 8, r = 0.64, top = 0.62, rim = 0.36;
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
+    const p0 = [Math.cos(a0) * r, rim, Math.sin(a0) * r], p1 = [Math.cos(a1) * r, rim, Math.sin(a1) * r];
+    g.tri([0, top, 0], p1, p0, [0, 1, 0], [[0, 0], [1, 0], [1, 1]], i % 2 ? 0xffffff : 0xe6e6e6);
+  }
+  g.box(-0.012, -0.05, -0.012, 0.012, top, 0.012, 0x444444);
+  return g.build();
+}
 
 // Arm angles. 'armL' is the person's right arm (it holds the gun); 'armR' the left.
 // Pose fields: swing, armsUp, armed, twoHand, aiming (or aim, for the police), aimPitch, punchT.
@@ -26,6 +41,9 @@ function armAngles(name, p) {
   const swing = p.swing || 0, gunArm = name === 'armL';
   const raised = p.armed && (p.aiming || p.aim || p.shotT > 0);
   const pitch = p.aimPitch || 0;
+  // a witness holds a phone up to film you; the other hand can hold an umbrella
+  if (gunArm && p.phone && !p.down) return [-1.3, 0.12];
+  if (!gunArm && brolly) return [-2.45, -0.18];
   if (gunArm && p.punchT > 0) {
     // the bat comes down from over the shoulder; a grenade goes overarm
     if (p.weapon === 'bat') { const t = Math.sin((1 - p.punchT / BAT_SWING) * Math.PI / 2); return [-3.5 + 2.6 * t, 0.45 - 0.5 * t]; }
@@ -88,15 +106,23 @@ export class CrowdRenderer {
     this.guns.count = 0;
     this.guns.frustumCulled = false;
     scene.add(this.guns);
+    // witnesses' phones (the screen glows), and umbrellas in the rain
+    this.phones = new THREE.InstancedMesh(new THREE.BoxGeometry(0.09, 0.16, 0.02), new THREE.MeshBasicMaterial({ color: 0xc8e6ff }), max);
+    this.brollies = new THREE.InstancedMesh(umbrellaGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), max);
+    this.brollies.setColorAt(0, new THREE.Color());
+    for (const m of [this.phones, this.brollies]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
+    this.brollies.castShadow = true;
+    this.brollyAt = new THREE.Matrix4().makeTranslation(0.2, 2.02, 0.3);
     this.tmp = { local: new THREE.Matrix4(), off: new THREE.Matrix4(), body: new THREE.Matrix4(), euler: new THREE.Euler() };
     this.m = new THREE.Matrix4();
     this.c = new THREE.Color();
   }
 
-  update(people) {
+  update(people, rain = 0) {
     const n = Math.min(people.length, this.max);
     for (let i = 0; i < n; i++) {
       const p = people[i];
+      brolly = rain > 0.25 && !!p.umbrella && !p.cop && !p.dead && !p.down && p.state !== 'fight';
       bodyMatrix(p, this.tmp.body, this.tmp);
       for (const name of NAMES) {
         const mesh = this.meshes[name];
@@ -105,8 +131,12 @@ export class CrowdRenderer {
         mesh.setColorAt(i, this.c.setHex(hex));
       }
       this.guns.setMatrixAt(i, p.armed && !p.dead ? partMatrix('armL', p, this.m, this.tmp, HAND) : ZERO);
+      this.phones.setMatrixAt(i, p.phone && !p.dead && !p.down ? partMatrix('armL', p, this.m, this.tmp, PHONE_AT) : ZERO);
+      this.brollies.setMatrixAt(i, brolly ? this.m.copy(this.tmp.body).multiply(this.brollyAt) : ZERO);
+      if (brolly) this.brollies.setColorAt(i, this.c.setHex(p.umbrella));
     }
-    for (const mesh of [...Object.values(this.meshes), this.guns]) {
+    brolly = false;
+    for (const mesh of [...Object.values(this.meshes), this.guns, this.phones, this.brollies]) {
       mesh.count = n;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

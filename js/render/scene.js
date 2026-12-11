@@ -1,6 +1,7 @@
-// Renderer, camera, sky and the day/night cycle.
+// Renderer, camera, sky and the day/night cycle, and what the weather does to them: clouds
+// drifting over the sky, grey light under an overcast, fog closing in, lightning flashes.
 import * as THREE from 'three';
-import { clamp, lerp } from '../util.js';
+import { clamp, lerp, smoothstep } from '../util.js';
 
 // Keyframes by sun elevation (sine of the angle above the horizon).
 const KEYS = [
@@ -53,12 +54,29 @@ export function createScene(canvas) {
 
   const sky = new THREE.Mesh(new THREE.SphereGeometry(3200, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, glow: { value: 1 } },
+    uniforms: {
+      top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, glow: { value: 1 },
+      cover: { value: 0 }, cloudCol: { value: new THREE.Color() }, drift: { value: new THREE.Vector2() }, flash: { value: 0 },
+    },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 sunCol; uniform float glow; varying vec3 vDir;
-      void main(){ float h = clamp(vDir.y, -0.2, 1.0); vec3 c = mix(hor, top, pow(max(h,0.0), 0.55));
-        float s = max(dot(normalize(vDir), sunDir), 0.0);
-        c += sunCol * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.25) * glow;
+    // clouds: value-noise layers projected onto a flat ceiling, thresholded by the cover
+    fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 sunCol; uniform float glow;
+      uniform float cover; uniform vec3 cloudCol; uniform vec2 drift; uniform float flash; varying vec3 vDir;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y); }
+      float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; } return v; }
+      void main(){ vec3 d = normalize(vDir); float h = clamp(d.y, -0.2, 1.0); vec3 c = mix(hor, top, pow(max(h,0.0), 0.55));
+        float s = max(dot(d, sunDir), 0.0);
+        c += sunCol * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.25) * glow * (1.0 - smoothstep(0.45, 0.9, cover));
+        if (cover > 0.01 && d.y > -0.05) {
+          vec2 uv = d.xz / (d.y + 0.14) * 0.8 + drift;
+          float n = fbm(uv);
+          float dens = smoothstep(1.0 - cover - 0.1, 1.0 - cover + 0.3, n) * smoothstep(-0.05, 0.1, d.y);
+          vec3 cc = cloudCol * (0.8 + 0.35 * n) + sunCol * pow(s, 5.0) * 0.3 * (1.0 - cover) * glow;
+          c = mix(c, cc, dens);
+        }
+        c += vec3(0.7, 0.74, 0.95) * flash;
         gl_FragColor = vec4(c, 1.0); }`,
   }));
   sky.renderOrder = -1;
@@ -76,11 +94,14 @@ export function createScene(canvas) {
   const stars = new THREE.Points(starGeo, starMat);
   scene.add(stars);
 
-  const env = { night: 0, sunDir: new THREE.Vector3(), fogColor: new THREE.Color() };
-  const tmpC = new THREE.Color();
+  const env = { night: 0, gloom: 0, sunDir: new THREE.Vector3(), fogColor: new THREE.Color() };
+  const tmpC = new THREE.Color(), grey = new THREE.Color();
+  // pull a colour towards a grey of the same brightness, and darken it
+  const dull = (c, k, dark = 0) => { const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; grey.setRGB(l, l, l); return c.lerp(grey, k).multiplyScalar(1 - dark); };
 
-  // hours: 0..24. focus: the point the shadow camera follows.
-  function setTime(hours, focus) {
+  // hours: 0..24. focus: the point the shadow camera follows. wx: the weather (cloud, rain, fog,
+  // flash, all 0..1), or nothing for a clear sky.
+  function setTime(hours, focus, wx = null) {
     const a = ((hours - 6) / 12) * Math.PI;
     const el = Math.sin(a);
     const dir = env.sunDir.set(Math.cos(a) * 0.85, el, 0.45 + 0.1 * Math.cos(a)).normalize();
@@ -97,10 +118,13 @@ export function createScene(canvas) {
     sun.intensity = mix('li', e);
     scene.fog.color.copy(mix('fog', e, tmpC));
     env.fogColor.copy(scene.fog.color);
+    scene.fog.near = 160; scene.fog.far = 950;
+    env.gloom = 0;
     env.night = mix('night', e);
     renderer.toneMappingExposure = 1.15 + 0.3 * env.night;
     starMat.opacity = clamp((env.night - 0.5) * 2, 0, 1);
     // When the sun is down, light comes from the moon on the other side of the sky.
+    if (wx) weather(wx, e);
     const lightDir = e > -0.02 ? dir : new THREE.Vector3(-dir.x, Math.max(0.35, -dir.y), -dir.z).normalize();
     const snap = 4;
     const fx = Math.round(focus.x / snap) * snap, fz = Math.round(focus.z / snap) * snap;
@@ -109,6 +133,38 @@ export function createScene(canvas) {
     sky.position.copy(camera.position);
     stars.position.copy(camera.position);
     return env;
+  }
+
+  // Grey the light and the sky under cloud, close the fog in, flash for lightning.
+  function weather(wx, e) {
+    const u = sky.material.uniforms, night = env.night;
+    const over = smoothstep(0.35, 1, wx.cloud), storm = smoothstep(0.85, 1, wx.cloud) * wx.rain;
+    const thick = Math.max(wx.fog, wx.rain * 0.55);
+    u.cover.value = wx.cloud;
+    u.drift.value.set(wx.time * 0.004 * (0.3 + wx.wind), wx.time * 0.0025 * (0.3 + wx.wind));
+    u.flash.value = wx.flash * 0.55;
+    // clouds: white in the sun, warm at sunset, slate in a storm, dim at night
+    u.cloudCol.value.setRGB(0.93, 0.94, 0.96).lerp(sun.color, 0.25 * (1 - night)).multiplyScalar((1 - 0.6 * storm) * (1 - 0.86 * night));
+    dull(u.top.value, over * 0.85, storm * 0.35);
+    dull(u.hor.value, over * 0.75, storm * 0.3);
+    sun.intensity *= 1 - 0.82 * over;
+    dull(hemi.color, over * 0.6);
+    hemi.intensity = hemi.intensity * (1 - 0.25 * over - 0.2 * storm) + wx.flash * 2.2;
+    dull(scene.fog.color, over * 0.7, storm * 0.25);
+    // in fog the sky itself goes milky, so far-off towers melt into it instead of standing out
+    const mist = smoothstep(0.25, 0.95, wx.fog);
+    dull(scene.fog.color, mist * 0.6);
+    u.hor.value.lerp(scene.fog.color, mist);
+    u.top.value.lerp(scene.fog.color, mist * 0.8);
+    u.cloudCol.value.lerp(scene.fog.color, mist * 0.7);
+    scene.fog.color.lerp(grey.setRGB(0.75, 0.77, 0.82), wx.flash * 0.5);
+    env.fogColor.copy(scene.fog.color);
+    scene.fog.near = lerp(160, 4, thick);
+    scene.fog.far = lerp(950, 150, Math.pow(thick, 0.85));
+    starMat.opacity *= 1 - smoothstep(0.3, 0.8, wx.cloud);
+    renderer.toneMappingExposure += wx.flash * 0.5;
+    // grey enough in the day for the street lamps and headlights to come on
+    env.gloom = clamp(over * 0.45 + storm * 0.35 + thick * 0.35, 0, 1) * (1 - night);
   }
 
   function resize() {

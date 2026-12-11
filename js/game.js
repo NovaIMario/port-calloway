@@ -1,9 +1,16 @@
 // Game glue: runs the systems around the world simulation (traffic, pedestrians, police,
-// combat, shops, missions) and turns world events into crimes, stunts, particles, sound and
-// HUD messages.
+// combat, shops, missions, boats, birds, the weather) and turns world events into crimes,
+// stunts, particles, sound and HUD messages.
 import { Traffic } from './traffic.js';
 import { Peds } from './peds.js';
-import { Police } from './police.js';
+import { Police, CALL } from './police.js';
+import { Weather, KINDS } from './weather.js';
+import { Harbour, MOORINGS } from './boats.js';
+import { Birds } from './birds.js';
+import { WeatherView } from './render/weather.js';
+import { BirdView } from './render/birds.js';
+import { setSea } from './render/boats.js';
+import { WATER_Y } from './city.js';
 import { Combat, WEAPONS, GUNS, ARMS, blast } from './combat.js';
 import { shopItems, purchase } from './shops.js';
 import { MissionRunner, MISSIONS } from './missions.js';
@@ -15,7 +22,7 @@ import { Searchlight } from './render/searchlight.js';
 import { GameAudio } from './audio.js';
 import { heightAt, rampHeight } from './citygen.js';
 import { MODELS } from './physics.js';
-import { forwardOf, rightOf } from './util.js';
+import { forwardOf, rightOf, smoothstep } from './util.js';
 
 const SAVE_KEY = 'port-calloway-save-1';
 const FARE_LOST = {
@@ -41,6 +48,15 @@ function flightHelp(m, device) {
     : `${m.name}: ${k('W')} throttle · ${k('S')} slow down and brake · ${k('A')}${k('D')} bank · ${k('Space')} nose up · ${k('Shift')} nose down. Lift off at about 80 km/h.`;
 }
 
+// The first time in a boat: how it handles, and what it's good for.
+function boatHelp(m, device) {
+  const k = (s) => `<kbd>${s}</kbd>`;
+  const keys = device === 'gamepad' ? `${k('RT')} throttle · ${k('LT')} slow down and go astern · left stick steers`
+    : device === 'touch' ? 'the stick steers and drives; Brake slows you and goes astern'
+      : `${k('W')} throttle · ${k('S')} slow down and go astern · ${k('A')}${k('D')} steer`;
+  return `${m.name}: ${keys}. Police cars can't follow you out on the water, though their helicopter can.`;
+}
+
 export class Game {
   constructor({ world, hud, rig, gfx, props, meshes, input }) {
     Object.assign(this, { world, hud, rig, gfx, props, meshes, input });
@@ -48,7 +64,10 @@ export class Game {
     this.traffic = new Traffic(world);
     this.police = new Police(world, this.traffic);
     this.peds = new Peds(world);
-    world.systems.push(this.traffic, this.police, this.peds);
+    this.weather = world.weather = new Weather((Math.random() * 1e9) | 0);
+    this.harbour = new Harbour(world);
+    this.birds = new Birds(world);
+    world.systems.push(this.traffic, this.police, this.peds, this.harbour, this.birds);
     this.combat = new Combat(world);
     this.jobs = new JobContext(this);
     this.missions = new MissionRunner(this.jobs);
@@ -58,6 +77,13 @@ export class Game {
     this.effects = new Effects(gfx.scene);
     this.markers = new Markers(gfx.scene);
     this.searchlight = new Searchlight(gfx.scene);
+    this.weatherView = new WeatherView(gfx.scene);
+    this.birdView = new BirdView(gfx.scene);
+    this.sky = { cloud: 0, rain: 0, fog: 0, wind: 0, flash: 0, time: 0, strikes: [] };
+    this.told = {};     // one-off hints already given this session
+    this.gullT = 4;     // seconds to the next gull cry
+    this.flutterT = 0;
+    this.wetShown = -1; // how wet the roads were last drawn
     this.audio = new GameAudio();
     this.stunts = new Set();
     this.timer = null;
@@ -83,6 +109,7 @@ export class Game {
       cash: p.cash, done: [...this.missions.done], stunts: [...this.stunts], tod: this.world.tod,
       arms: p.arms, weapon: p.weapon, armour: p.armour, garage: p.garage, outfits: p.outfits, outfit: p.outfit,
       taxi: { trips: this.taxi.trips, best: this.taxi.best, earned: this.taxi.earned },
+      weather: this.weather.kind,
     };
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { /* private mode */ }
   }
@@ -105,6 +132,7 @@ export class Game {
       p.outfits = s.outfits?.length ? s.outfits : ['harbour'];
       p.outfit = p.outfits.includes(s.outfit) ? s.outfit : 'harbour';
       if (s.taxi) Object.assign(this.taxi, { trips: s.taxi.trips | 0, best: s.taxi.best | 0, earned: s.taxi.earned | 0 });
+      if (KINDS[s.weather]) this.weather.set(s.weather, true);
       if (this.missions.done.has('homecoming')) {
         const g = w.city.pois.garage;
         w.spawnPlayer(g.x + 6, g.z + 2, 0);
@@ -232,7 +260,10 @@ export class Game {
     }
     w.update(dt, c, this.rig.yaw);
     this.combat.update(dt, this.combatControls(c), this.rig.aimRay(c.device));
+    this.intimidate();
     this.gunfireReport -= dt;
+    this.flutterT -= dt;
+    this.gullCries(dt);
     this.jobs.update(dt);
     this.missions.update(dt);
     // taxi work, while no story job is running and nobody is after you
@@ -254,6 +285,30 @@ export class Game {
     this.emitEffects(dt);
     this.saveTimer -= dt;
     if (this.saveTimer <= 0) { this.saveTimer = 20; this.writeSave(); }
+  }
+
+  // Point a gun at someone on the phone to the police and they drop the phone and run.
+  intimidate() {
+    const p = this.world.player, W = WEAPONS[p.weapon], pol = this.police;
+    const aiming = p.vehicle ? p.driveAim : p.aiming;
+    if (!pol.calls.length || !aiming || W.melee || !p.arms[p.weapon] || p.health <= 0) return;
+    const f = forwardOf(this.rig.yaw);
+    for (const call of [...pol.calls]) {
+      const q = call.ped, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1;
+      if (d > 32 || (dx * f.x + dz * f.z) / d < 0.94 || !pol.clearLine(p.x, p.z, q.x, q.z)) continue;
+      pol.stopCall(call, 'scared');
+    }
+  }
+
+  // Now and then a gull near you calls out.
+  gullCries(dt) {
+    this.gullT -= dt;
+    if (this.gullT > 0) return;
+    this.gullT = 1.5 + Math.random() * 5;
+    const p = this.world.player;
+    let best = 0;
+    for (const b of this.birds.list) if (b.kind === 'gull') best = Math.max(best, 1 - Math.hypot(b.x - p.x, b.z - p.z) / 90);
+    if (best > 0) this.audio.gull(best);
   }
 
   // The taxi job's line and meter. While a story job runs, the line is the story's.
@@ -343,6 +398,7 @@ export class Game {
           this.effects.muzzle(e.mx ?? e.x, e.my ?? p.y + 1.4, e.mz ?? e.z);
           this.audio.gun(e.weapon, 1);
           this.peds.scare(e.x, e.z, 45);
+          this.birds.scare(e.x, e.z, 70);
           if (this.gunfireReport <= 0) { this.gunfireReport = 1.5; pol.report(e); }
           break;
         case 'blast': // a rocket or a grenade (a car going up is handled by explode)
@@ -353,6 +409,7 @@ export class Game {
             if (byMe(e.by)) pol.report(e);
           }
           this.peds.scare(e.x, e.z, 45);
+          this.birds.scare(e.x, e.z, 90);
           break;
         case 'throw': this.audio.punch(false); this.peds.scare(e.x, e.z, 12); break;
         case 'plop': this.effects.splash(e.x, -2.2, e.z, 12); this.audio.splash(this.near(e) * 0.5); break;
@@ -397,7 +454,8 @@ export class Game {
           this.audio.clang(this.near(e.v));
           break;
         case 'crash':
-          this.effects.sparks(e.x, e.v.y + 0.6, e.z, Math.min(30, e.impact * 2));
+          if (e.v.m.boat) this.effects.splash(e.x, WATER_Y + 0.2, e.z, Math.min(30, e.impact * 2));
+          else this.effects.sparks(e.x, e.v.y + 0.6, e.z, Math.min(30, e.impact * 2));
           this.audio.crash(e.impact, this.near(e.v));
           if (mine(e.v)) this.rig.shake = Math.min(0.6, e.impact * 0.03);
           this.peds.scare(e.x, e.z, 12);
@@ -422,6 +480,7 @@ export class Game {
           break;
         case 'jack': {
           pol.crime(40, e.v.x, e.v.z, { callChance: 0.2 });
+          if (e.v.m.boat) { this.effects.splash(e.v.x, WATER_Y + 0.2, e.v.z, 14); this.audio.splash(1); break; } // over the side
           const rt = rightOf(e.v.h);
           this.peds.make(e.v.x - rt.x * 2, e.v.z - rt.z * 2, { state: 'flee', fleeT: 5, fx: p.x, fz: p.z, armsUp: true });
           this.audio.door();
@@ -434,12 +493,13 @@ export class Game {
         }
         case 'steal':
           if (!e.v.mission) pol.crime(20, e.v.x, e.v.z, { callChance: 0 });
-          if (e.v.model !== 'corso' || !e.v.owned) e.v.alarm = 3;
+          if (!e.v.m.boat && (e.v.model !== 'corso' || !e.v.owned)) e.v.alarm = 3;
           this.audio.door();
           break;
         case 'enter':
           this.audio.door();
           if (e.v.m.air && mine(e.v)) this.hud.notice(flightHelp(e.v.m, this.device), 9);
+          if (e.v.m.boat && mine(e.v) && !this.told.boat) { this.told.boat = true; this.hud.notice(boatHelp(e.v.m, this.device), 8); }
           if (mine(e.v) && e.v.model === 'cab' && !this.taxiTold && !this.missions.active) {
             this.taxiTold = true;
             this.hud.notice('Taxi work: in a cab, people wave you down from the kerb. Pull up beside one and take them where they ask.', 7);
@@ -454,10 +514,10 @@ export class Game {
           this.hud.notice('Parachute open. Steer it with the movement keys.', 3);
           break;
         case 'chuteLand': this.audio.thud(0.5); break;
-        case 'swim': this.hud.notice('You came down in the water and swam ashore.', 3); break;
+        case 'swim': this.hud.notice(e.from === 'boat' ? 'You dived in and swam ashore.' : 'You came down in the water and swam ashore.', 3); break;
         case 'fire': this.audio.whoosh(this.near(e.v)); break;
         case 'explode': this.explode(e.v); break;
-        case 'sunk': if (mine(e.v) || e.v.everDriven) this.hud.notice(`Splash. The ${e.v.m.air === 'heli' ? 'helicopter' : e.v.m.air ? 'plane' : 'car'} is at the bottom of the harbour now.`, 3); break;
+        case 'sunk': if (mine(e.v) || e.v.everDriven) this.hud.notice(`Splash. The ${e.v.m.air === 'heli' ? 'helicopter' : e.v.m.air ? 'plane' : e.v.m.boat ? 'boat' : 'car'} is at the bottom of the harbour now.`, 3); break;
         case 'splash': this.effects.splash(e.v.x, -2, e.v.z); this.audio.splash(this.near(e.v)); if (mine(e.v)) this.stunt(e, true); break;
         case 'land':
           if (e.hard > 6) this.effects.dust(e.v.x, e.v.y, e.v.z, 6);
@@ -469,6 +529,33 @@ export class Game {
           if (!e.rising && e.level === 0) this.hud.notice('You lost the police.', 3);
           break;
         case 'arrested': this.knockout('Arrested', 'police', 0.1); break;
+        // ---- witnesses ----
+        case 'witness':
+          this.audio.dial(this.near(e.ped));
+          if (!this.told.witness) {
+            this.told.witness = true;
+            this.hud.notice('Someone saw that and is phoning the police. Stop them before the call gets through: knock them down, or point a gun at them.', 7);
+          }
+          break;
+        case 'called': this.hud.notice('A witness got through to the police.', 3); break;
+        case 'callStopped':
+          if (e.reason === 'scared') this.hud.notice('They dropped the phone and ran.', 2.5);
+          else if (e.reason === 'hurt') this.hud.notice('The call was cut off.', 2.5);
+          break;
+        // ---- the weather and the wildlife ----
+        case 'weather': {
+          const say = {
+            rain: 'Rain coming in. Wet roads have less grip.',
+            storm: 'A storm is rolling in off the sea.',
+            fog: 'Fog is rolling in. Nobody can see far in it, the police included.',
+          }[e.kind];
+          if (say && !this.told[e.kind]) { this.told[e.kind] = true; this.hud.notice(say, 5); }
+          break;
+        }
+        case 'lightning': this.audio.thunder(e.delay, e.dist); break;
+        case 'birds':
+          if (this.flutterT <= 0 && this.near(e) > 0.7) { this.flutterT = 0.5; this.audio.flutter((this.near(e) - 0.7) / 0.3); }
+          break;
       }
     }
     w.events.length = 0;
@@ -537,10 +624,12 @@ export class Game {
         }
       }
       if (tick && (v.health < 45 || v.burning) && !v.sinking) {
-        const hx = v.x + f.x * v.m.len * 0.35, hz = v.z + f.z * v.m.len * 0.35;
+        const at = v.m.boat ? -0.4 : 0.35; // a boat's engine is at the back
+        const hx = v.x + f.x * v.m.len * at, hz = v.z + f.z * v.m.len * at;
         fx.smoke(hx, v.y + v.m.hgt * 0.8, hz, v.burning || v.wrecked ? 0.95 : 1 - v.health / 60);
         if (v.burning) for (let k = 0; k < 3; k++) fx.fire(hx, v.y + v.m.hgt * 0.7, hz);
       }
+      if (v.m.boat) { if (!v.sinking && !v.wrecked) this.wake(v, f, rt, dt, tick); continue; }
       if (!v.airborne && v.y < 0.3 && (v.slip > 3.2 || (v.input.brake > 0.8 && v.speed > 9) || (v.input.handbrake && v.speed > 4))) {
         v.markAcc = (v.markAcc || 0) + v.speed * dt;
         if (v.markAcc > 0.7) {
@@ -555,6 +644,33 @@ export class Game {
         fx.dust(v.x - f.x * 2, v.y, v.z - f.z * 2, 1);
       }
       if (v.alarm > 0) v.alarm -= dt;
+    }
+  }
+
+  // A boat's wake: foam spreading behind it, a bow wave either side, spray when it's going fast.
+  wake(v, f, rt, dt, tick) {
+    const fx = this.effects;
+    if (v.speed < 1.2) return;
+    v.foamAcc = (v.foamAcc || 0) + v.speed * dt;
+    if (v.foamAcc > 1.5) {
+      v.foamAcc = 0;
+      const sx = v.x - f.x * v.m.len * 0.5, sz = v.z - f.z * v.m.len * 0.5;
+      fx.foam(sx, WATER_Y + 0.04, sz, v.m.wid * 0.4, 0.7 + v.speed * 0.05, 2.6 + v.speed * 0.06);
+      if (v.speed > 5) {
+        for (const s of [-1, 1]) {
+          const bx = v.x + f.x * v.m.len * 0.2 + rt.x * s * v.m.wid * 0.55, bz = v.z + f.z * v.m.len * 0.2 + rt.z * s * v.m.wid * 0.55;
+          fx.foam(bx, WATER_Y + 0.04, bz, 0.4, 1.1, 1.4, 0.7);
+        }
+      }
+    }
+    if (tick && v.speed > 8) {
+      const k = Math.min(1, v.speed / v.m.top);
+      for (const s of [-1, 1]) {
+        fx.emit(v.x + f.x * v.m.len * 0.15 + rt.x * s * v.m.wid * 0.6, WATER_Y + 0.3, v.z + f.z * v.m.len * 0.15 + rt.z * s * v.m.wid * 0.6, {
+          vx: rt.x * s * (2 + k * 3) - f.x * 2, vy: 1.5 + k * 2.5, vz: rt.z * s * (2 + k * 3) - f.z * 2,
+          life: 0.7, size: 0.35, grow: 0.9, r: 0.9, g: 0.95, b: 1, a: 0.55, grav: 9,
+        });
+      }
     }
   }
 
@@ -582,6 +698,9 @@ export class Game {
     }
     const ch = this.police.chopper;
     if (ch) out.push({ x: ch.x, z: ch.z, kind: 'police' });
+    for (const call of this.police.calls) out.push({ x: call.ped.x, z: call.ped.z, kind: 'witness', flash: !full, label: full ? 'On the phone' : null });
+    if (full) for (const m of MOORINGS) out.push({ x: m.x, z: m.z, kind: 'boat', small: true });
+    else for (const v of this.world.vehicles) if (v.mooring !== undefined && v.parked && !v.driver) out.push({ x: v.x, z: v.z, kind: 'boat', local: true, small: true });
     for (const m of this.taxi.marks()) out.push({ x: m.x, z: m.z, kind: 'mission', big: true, label: full ? (this.taxi.ride ? this.taxi.ride.to.name : 'Taxi fare') : null });
     for (const v of this.world.vehicles) if (v.personal && !v.wrecked && v !== this.world.player.vehicle) out.push({ x: v.x, z: v.z, kind: 'friend' });
     for (const s of this.world.city.shops) out.push({ x: s.x, z: s.z, kind: s.kind, shop: true, label: full ? s.name : null });
@@ -594,14 +713,43 @@ export class Game {
   }
 
   // After dark the player's vehicle throws a beam down the road ahead.
-  headlights(env) {
+  headlights(lit) {
     const v = this.world.player.vehicle, hl = this.gfx.head;
     if (!hl) return;
-    if (!v || v.wrecked || v.sinking || env.night < 0.15) { hl.intensity = 0; return; }
+    if (!v || v.wrecked || v.sinking || lit < 0.15) { hl.intensity = 0; return; }
     const f = forwardOf(v.h), nose = v.m.len / 2;
     hl.position.set(v.x + f.x * nose, v.y + 0.85, v.z + f.z * nose);
     hl.target.position.set(v.x + f.x * (nose + 26), v.y - 0.6, v.z + f.z * (nose + 26));
-    hl.intensity = env.night * 140;
+    hl.intensity = lit * 140;
+  }
+
+  // Witnesses on the phone, for the HUD: how much of the call is left, and where they are on screen.
+  callMarks() {
+    const cam = this.gfx.camera;
+    return this.police.calls.map((call) => {
+      const q = call.ped;
+      const v = (this.cv ||= cam.position.clone()).set(q.x, q.y + 2.35, q.z).project(cam);
+      const on = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
+      return { left: Math.max(0, call.t / CALL.time), screen: on ? { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight } : null };
+    });
+  }
+
+  // Wet roads go darker and pick up a sheen.
+  wetLook(wet) {
+    if (Math.abs(wet - this.wetShown) < 0.004) return;
+    this.wetShown = wet;
+    const W = this.meshes.wet;
+    if (!W) return;
+    for (const m of W.road) { m.color.setScalar(1 - 0.4 * wet); m.specular.setScalar(0.35 * wet); }
+    for (const m of W.pave) m.color.setScalar(1 - 0.22 * wet);
+  }
+
+  // What the sky is doing right now (from the live values, so the icon changes as the weather does).
+  shownWeather() {
+    const wx = this.weather;
+    if (wx.rain > 0.15) return wx.kind === 'storm' && wx.rain > 0.6 ? 'storm' : 'rain';
+    if (wx.fog > 0.5) return 'fog';
+    return wx.cloud > 0.6 ? 'cloudy' : 'clear';
   }
 
   // The police helicopter's searchlight: on you while it can see you, sweeping the streets when not.
@@ -631,6 +779,13 @@ export class Game {
     return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, cop: !!t.who.cop };
   }
 
+  // The weather for the HUD: an icon (the sun or the moon on a clear day), and its name.
+  weatherBadge(env) {
+    const k = this.shownWeather();
+    const name = { clear: 'Clear', cloudy: 'Overcast', rain: 'Rain', storm: 'Storm', fog: 'Fog' }[k];
+    return { icon: k === 'clear' ? (env.night > 0.5 ? 'moon' : 'sun') : k, name };
+  }
+
   idle(dt) {
     this.titleAngle += dt * 0.05;
     const cam = this.gfx.camera;
@@ -645,11 +800,19 @@ export class Game {
       if (c.camera) this.rig.mode = (this.rig.mode + 1) % 3;
       this.rig.update(dt, p, c);
     }
-    const env = this.gfx.setTime(w.tod, p);
-    for (const m of this.meshes.night) m.emissiveIntensity = env.night * env.night * 1.0;
-    for (const m of this.props.lampMats) m.emissiveIntensity = env.night * 2;
-    this.props.pools.opacity = env.night * 0.7;
-    this.headlights(env);
+    const wx = this.weather, sky = this.sky;
+    Object.assign(sky, { cloud: wx.cloud, rain: wx.rain, fog: wx.fog, wind: wx.wind, flash: wx.flash, time: w.time, strikes: wx.strikes });
+    const env = this.gfx.setTime(w.tod, p, sky);
+    // windows, street lamps and headlights come on after dark, and on a dark enough day
+    const lit = Math.max(env.night, smoothstep(0.3, 0.9, env.gloom));
+    for (const m of this.meshes.night) m.emissiveIntensity = lit * lit * 1.0;
+    for (const m of this.props.lampMats) m.emissiveIntensity = lit * 2;
+    this.props.pools.opacity = lit * 0.7;
+    this.headlights(lit);
+    this.wetLook(wx.wet);
+    this.weatherView.update(sky, this.gfx.camera.position, w.time, env.night);
+    setSea(wx.wind);
+    this.birdView.update(this.birds.list, w.time);
     this.chopperLight(env);
     this.props.updateSignals(w.time);
     this.meshes.water.material.map.offset.set(w.time * 0.004, w.time * 0.0025);
@@ -673,6 +836,8 @@ export class Game {
         crosshair: p.health > 0 && !p.scoped && (p.aiming || p.driveAim) ? 'aim' : null,
         scope: p.health > 0 && p.scoped,
         target: this.targetMark(),
+        weather: this.weatherBadge(env),
+        calls: this.callMarks(),
       });
     }
   }

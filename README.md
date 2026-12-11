@@ -15,6 +15,7 @@ Everything is original and generated in code: the city, the cars, the people, th
 - **Supercars.** The Halcyon GT, the winged Vantor S and the Volantis X hypercar. Now and then one turns up in traffic or parked on the street. Otherwise you can buy one.
 - **Nine weapons.** Fists, a baseball bat, a pistol, an SMG, a pump shotgun, a carbine, a scoped sniper rifle, a rocket launcher and grenades. Hip fire locks on to whoever is in front of you. Hold aim for an over-the-shoulder view where you aim with the mouse; with the sniper rifle, aiming looks down the scope. Headshots do more damage. Rockets and grenades explode: they knock people flat, wreck cars and set off the cars around them. You can shoot a pistol or SMG out of a car window. Guns reload by themselves when the magazine runs dry. Body armour soaks up damage before your health does.
 - **A helicopter and a plane.** Two Skylark helicopters wait at the Pier Heliport on the west pier, and two Gull light planes at the North Shore Airstrip. Anyone can take one up. The helicopter can land anywhere flat, rooftops included, and you can get out and walk about up there. The plane takes off from the runway at about 80 km/h; fly too slowly and it stalls. Jump out high up and a parachute opens. A long fall opens one too.
+- **Boats.** Tarpon speedboats and Skipjack jet skis are moored at the piers, along the canal and off the beach. Climb aboard from a pier or the bank. They rise onto the plane at speed, slide through turns, lean and leave a wake. They're low enough to fit under the canal bridges. Police cars can't follow you onto the water, though the helicopter can. Get out near land and you swim ashore; out at sea you have to motor in first. Other boats run their own loops round the harbour and up the canal.
 - **Shops.** Walk into a lit doorway to go in:
   - **Gunwale Arms** (two of them) sells every weapon except fists, plus ammo and armour.
   - **Night Owl** corner shops (three) sell food that heals you. Show a gun and you can rob the till instead.
@@ -30,11 +31,18 @@ Everything is original and generated in code: the city, the cars, the people, th
   - Shops won't serve you while you're wanted.
   - Bea's garage will respray your car to clear low heat.
   - From four bars a **police helicopter** joins the chase. It is a real Skylark flown by the AI through the same flight physics as yours, so it climbs over towers, circles you and can crash. A marksman fires from the door, and at night a searchlight follows you. While it can see you, the heat can't cool. Outrun it in something fast or shoot it down; another one comes a minute later.
+  - **Witnesses.** A crime the police don't see can still be phoned in. Someone who saw it gets their phone out, and a marker over them shows how long the call has left. Knock them down, or point a gun at them and they drop the phone and run. If the call gets through, your heat goes up.
 - **Taxi work.** About one car in ten is a Calloway Cab. Drive one and people wave you down from the kerb. Pull up beside them, then get them where they're going before the meter runs out. The fare depends on the distance and the tip on the time left, and every knock costs part of the tip. Every fifth fare in a row pays a bonus. The ride ends if the police get on your tail, if you leave the cab or if it's wrecked.
 - **Seven story jobs:** a road test against the clock, stealing back a debt, a van delivery that goes wrong, a street race against three rivals, tailing Halloran, and a heist finale.
-- **Day and night** with a sky shader, lit windows, street lamps and moonlight.
-- **Three radio stations** that compose music as you drive (pop, lo-fi and house), plus a synthesised engine, tyre screech, sirens and crashes.
-- A minimap and a full city map showing shops and your cars. Your money, guns, cars and clothes are autosaved. Gamepads and touch screens are supported.
+- **Day and night** with a sky shader, drifting clouds, lit windows, street lamps and moonlight.
+- **Weather.** Clear spells, overcast, rain, thunderstorms and fog come and go on their own.
+  - Rain soaks the roads, so cars grip less and take longer to stop. The streets go dark and shiny, the crowds thin out and people put up umbrellas.
+  - In a storm, lightning forks down and the thunder follows the flash, later the further off the strike.
+  - Fog and heavy rain shorten how far anyone can see, the police and witnesses included.
+  - On a dark enough day the street lamps and windows come on.
+- **Birds.** Gulls wheel over the harbour, the piers and the beach, and sit on roofs and the water. Pigeons strut about the park and the Old Town. Walk up to them or fire a gun and they take off. They sit out the night and heavy rain.
+- **Three radio stations** that compose music as you drive (pop, lo-fi and house), plus synthesised engines, tyre screech, sirens, crashes, rain, thunder and gulls.
+- A minimap and a full city map showing shops, your cars, the boats and anyone phoning the police. Your money, guns, cars and clothes are autosaved. Gamepads and touch screens are supported.
 
 ## Controls
 
@@ -43,7 +51,7 @@ Everything is original and generated in code: the city, the cars, the people, th
 | W A S D | drive or walk |
 | Space | handbrake, or jump on foot |
 | Shift | sprint |
-| F | get in or out of a car, helicopter or plane |
+| F | get in or out of a car, boat, helicopter or plane |
 | Mouse | look around |
 | Left click | shoot or punch |
 | Right click (hold) | aim; in a car, lean out to shoot |
@@ -76,7 +84,10 @@ Let go of everything and the helicopter hovers; the plane keeps flying at cruise
   - `city.js` / `citygen.js`: road grid, districts, buildings, props, colliders
   - `physics.js`: vehicle dynamics and collisions against a spatial grid
   - `aircraft.js`: helicopter and plane flight, landings and crashes
-  - `traffic.js`, `peds.js`, `police.js`: AI
+  - `boats.js`: boat handling, moorings, and the boats that run loops round the harbour
+  - `weather.js`: the weather's spells, wet roads, visibility and lightning
+  - `traffic.js`, `peds.js`, `police.js`: AI, including witnesses phoning the police
+  - `birds.js`: gulls and pigeons
   - `combat.js`: weapons, ray casts against people, cars and buildings, damage and pickups
   - `shops.js`: what each shop sells and what buying does. `shopui.js` draws the shop menu.
   - `missions.js`: data-driven story runner. `jobs.js` connects it to the game.
@@ -90,12 +101,16 @@ Let go of everything and the helicopter hovers; the plane keeps flying at cruise
 node --test
 ```
 
-There are 62 tests. They cover:
+There are 90 tests. They cover:
 
 - city generation: connectivity, no overlaps, places next to roads
-- driving physics
+- driving physics, including grip and braking on wet roads
 - traffic following lanes and obeying lights
 - police chases, arrests and officers on foot
+- witnesses: calls getting through, being cut off by a knock-down or a gun, and fog hiding a crime
+- the weather: spells, soaking and drying, visibility and lightning
+- boats: moorings, speed and planing, sliding and leaning, piers and bridges, boarding and swimming ashore, boats on their loops, and police cars stopping at the water's edge
+- birds: keeping to their patch, taking off when you come near or fire, and settling at night and in heavy rain
 - the police helicopter: arriving, keeping clear of roofs, holding the heat, leaving and being shot down
 - taxi fares: hailing, pick-up, pay, tips, streaks, and losing a fare to the clock, the police or leaving the cab
 - combat: ray hits, damage, reloads, shotguns, headshots, armour, the bat, rockets, grenades and the sniper scope

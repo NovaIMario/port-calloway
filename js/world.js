@@ -1,10 +1,11 @@
 // The simulation: the player on foot or driving, every vehicle, and the systems that hang off
 // them (traffic, pedestrians, police, missions). No rendering here.
-import { buildStaticGrid, createVehicle, stepVehicle, collideVehicles, circleContact, GRAVITY } from './physics.js';
+import { buildStaticGrid, createVehicle, stepVehicle, collideVehicles, circleContact, GRAVITY, MODELS } from './physics.js';
 import { heightAt } from './citygen.js';
 import { clamp, wrapAngle, forwardOf, rightOf, hash2, dist2 } from './util.js';
 import { areaName, WATER_Y } from './city.js';
 import { stepAircraft, floorAt } from './aircraft.js';
+import { stepBoat, landNear } from './boats.js';
 
 export const CIVILIAN_MODELS = ['corso', 'corso', 'meridian', 'meridian', 'meridian', 'ranger', 'tasker', 'haulmark', 'cab', 'vireo'];
 export const SUPERCARS = ['halcyon', 'halcyon', 'vantor']; // now and then one turns up in traffic or a car park
@@ -37,6 +38,7 @@ export class World {
     };
     this.pickups = [];
     this.messages = [];
+    this.weather = null; // a Weather, when the game runs one (it wets the roads)
   }
 
   spawnPlayer(x, z, h) {
@@ -45,7 +47,8 @@ export class World {
   }
 
   addVehicle(model, x, z, h, opts = {}) {
-    const v = createVehicle(model, x, z, h, { y: heightAt(this.city, x, z) ?? 0, ...opts });
+    const y = MODELS[model].boat ? WATER_Y : heightAt(this.city, x, z) ?? 0;
+    const v = createVehicle(model, x, z, h, { y, ...opts });
     this.vehicles.push(v);
     this.emit({ type: 'vehicleAdded', v });
     return v;
@@ -66,6 +69,7 @@ export class World {
     this.time += dt;
     this.tod = (this.tod + dt * this.daySpeed) % 24;
     const p = this.player;
+    this.weather?.update(dt, this.events, p);
     if (c.enter) this.toggleVehicle();
     if (p.vehicle) this.drive(p.vehicle, c);
     else this.walk(dt, c, camYaw);
@@ -236,7 +240,8 @@ export class World {
     for (const v of this.vehicles) {
       if (v.wrecked || v.sinking || v.locked) continue;
       const d = Math.hypot(v.x - p.x, v.z - p.z) - v.m.len * 0.35;
-      if (d < maxDist && d < bd && Math.abs(v.y - p.y) < 2) { bd = d; best = v; }
+      // a boat sits a couple of metres below the quay
+      if (d < maxDist && d < bd && Math.abs(v.y - p.y) < (v.m.boat ? 3.4 : 2)) { bd = d; best = v; }
     }
     return best;
   }
@@ -263,6 +268,7 @@ export class World {
 
   exitVehicle() {
     const p = this.player, v = p.vehicle;
+    if (v.m.boat) return this.leaveBoat(v);
     const rt = rightOf(v.h), fw = forwardOf(v.h);
     const off = v.m.wid / 2 + 0.7, ends = v.m.len / 2 + 0.8;
     const bail = v.m.air && !v.grounded && !v.sinking; // jumping out in flight
@@ -297,6 +303,26 @@ export class World {
     this.emit({ type: 'exit', v });
   }
 
+  // Out of a boat: step onto the quay or the bank if it's close, else dive in and swim ashore.
+  leaveBoat(v) {
+    const p = this.player;
+    const spot = landNear(this.city, this.grid, v.x, v.z, v.m.wid / 2 + 4.5);
+    const land = spot || this.nearestLand(v.x, v.z);
+    if (!land) { this.say('Too far out to swim for it.', 2.5); return; }
+    p.x = land.x; p.z = land.z; p.y = land.g;
+    p.h = Math.atan2(p.x - v.x, p.z - v.z);
+    p.vx = p.vz = p.vy = 0;
+    p.grounded = true;
+    v.driver = null;
+    v.input.throttle = v.input.brake = v.input.steer = 0;
+    v.input.handbrake = false;
+    v.horn = false;
+    p.vehicle = null;
+    p.hidden = false;
+    this.emit({ type: 'exit', v });
+    if (!spot) this.emit({ type: 'swim', from: 'boat' });
+  }
+
   escapeWater(v) {
     const p = this.player;
     this.exitVehicle();
@@ -325,7 +351,8 @@ export class World {
       v.awake = false;
       if (!v.driver && !v.ai) { v.input.throttle = 0; v.input.brake = v.speed > 0.5 ? 0.15 : 0; v.input.steer = 0; v.input.handbrake = false; }
       if (v.m.air) stepAircraft(v, dt, this.city, this.grid, this.events);
-      else stepVehicle(v, dt, this.city, this.grid, this.events);
+      else if (v.m.boat) stepBoat(v, dt, this.events, this.weather?.wind ?? 0);
+      else stepVehicle(v, dt, this.city, this.grid, this.events, this.weather ? this.weather.grip() : 1);
       if (v.health <= 0 && !v.wrecked && !v.burning) { v.burning = 4.5; this.emit({ type: 'fire', v }); }
       if (v.burning) {
         v.burning -= dt;

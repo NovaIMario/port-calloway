@@ -37,10 +37,16 @@
     <div id="target" hidden></div>
     <div class="tr">
       <canvas id="minimap" width="360" height="360"></canvas>
-      <div class="under-map"><span id="area"></span><span id="clock"></span></div>
+      <div class="under-map"><span id="area"></span><span id="weather"><svg id="weather-icon" viewBox="0 0 24 24" aria-hidden="true"></svg><span id="weather-name"></span></span><span id="clock"></span></div>
     </div>
     <div id="objective" hidden></div>
     <div id="timer" hidden></div>
+    <div id="calls" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h3l1.5 4.5-2 1.5a11 11 0 0 0 5.5 5.5l1.5-2L21 14v3a2 2 0 0 1-2 2A16 16 0 0 1 5 5a2 2 0 0 1 2-2z"/></svg>
+      <span id="calls-text"></span>
+      <div class="bar small"><div id="calls-bar"></div></div>
+    </div>
+    <div id="callers"></div>
     <div id="car-panel" hidden>
       <div class="speed"><span id="speed">0</span><small>km/h</small></div>
       <div id="car-name"></div>
@@ -70,6 +76,8 @@
       <span><i style="background:#4f8cff"></i>Police</span>
       <span><i style="background:#4fd18b"></i>Your car</span>
       <span><i style="background:#fff"></i>Place</span>
+      <span><i style="background:#3fd0c9"></i>Boat</span>
+      <span><i style="background:#ff6b7f"></i>Witness on the phone</span>
       <span><i class="sq" style="background:#ff8a3a"></i>Gunwale Arms</span>
       <span><i class="sq" style="background:#7fe0a4"></i>Night Owl</span>
       <span><i class="sq" style="background:#e889b0"></i>Threadline</span>
@@ -106,7 +114,7 @@
       <div class="controls">
         <div><kbd>W A S D</kbd> drive or walk</div>
         <div><kbd>Space</kbd> handbrake or jump</div>
-        <div><kbd>F</kbd> get in or out (cars, helicopters, planes)</div>
+        <div><kbd>F</kbd> get in or out (cars, boats, helicopters, planes)</div>
         <div><kbd>Space</kbd> <kbd>Shift</kbd> climb / descend when flying</div>
         <div><kbd>Shift</kbd> sprint</div>
         <div><kbd>Mouse</kbd> look around</div>
@@ -118,7 +126,7 @@
         <div><kbd>C</kbd> camera distance</div>
         <div><kbd>H</kbd> horn · <kbd>Esc</kbd> pause</div>
       </div>
-      <p class="small">Walk into a shop's doorway to go in. Hold right click in a car to shoot out of the window.<br>Gamepads work too. Best in a desktop browser.</p>
+      <p class="small">Walk into a shop's doorway to go in. Hold right click in a car to shoot out of the window.<br>Seen doing something? Passers-by phone the police: stop them before the call gets through.<br>Gamepads work too. Best in a desktop browser.</p>
     </div>
   </div>
 

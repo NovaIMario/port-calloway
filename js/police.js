@@ -5,6 +5,9 @@
 // high heat (or once you have turned violent) they open fire.
 // From four bars a helicopter joins in. It sees over the roofs, so the heat cannot drop while it
 // is overhead: outrun it in something fast, or bring it down.
+// Crimes no officer sees can still be reported: a passer-by who saw it gets out a phone and
+// calls it in. The call takes a few seconds, and it never goes through if the caller is hurt,
+// knocked over or scared off with a gun. Fog and heavy rain cut how far everyone can see.
 import { clamp, forwardOf, rightOf, mulberry32, wrapAngle } from './util.js';
 import { floorAt } from './aircraft.js';
 import { WATER_Y } from './city.js';
@@ -23,6 +26,9 @@ const lerpAngle = (a, b, t) => a + wrapAngle(b - a) * t;
 // player and this far clear of the roofs; circles at this radius; once down, the next one waits
 // this long; heading home, it is gone this far away
 const CHOPPER = { level: 4, range: 110, height: 32, clearance: 16, orbit: 26, cool: 60, leave: 330 };
+// witnesses: seconds a call takes to get through; how far off a passer-by can see a crime; how
+// many calls can be going at once; and the share of the heat a reported crime brings
+export const CALL = { time: 6, range: 45, max: 2, share: 0.6 };
 
 export function levelFor(points) {
   let l = 0;
@@ -47,6 +53,7 @@ export class Police {
     this.chopper = null;
     this.chopperCool = 0;
     this.chopperShot = 0;
+    this.calls = []; // witnesses on the phone: { ped, x, z, severity, t }
   }
 
   units() { return this.world.vehicles.filter((v) => v.ai?.kind === 'police'); }
@@ -56,14 +63,73 @@ export class Police {
   // Officers shoot at three bars and up, or at two once the player has been violent.
   armed() { return this.level >= 3 || (this.level >= 2 && this.hostile > 0); }
 
-  // severity in heat points; witnessed crimes count in full, unwitnessed ones may be phoned in
+  // Severity in heat points. A crime the police see counts in full at once. One they don't see
+  // may be phoned in by a passer-by who did: `callChance` is how likely they are to call.
   crime(severity, x, z, opts = {}) {
     if (this.disabled) return;
-    const witnessed = opts.force || this.canSee(x, z, 70);
-    if (!witnessed && this.r() > (opts.callChance ?? 0.35)) return;
-    this.add(witnessed ? severity : severity * 0.6);
-    if (witnessed) this.unseen = 0;
+    if (opts.force || this.canSee(x, z, 70)) { this.add(severity); this.unseen = 0; return; }
+    const chance = opts.callChance ?? 0.35;
+    if (chance <= 0) return;
+    // someone already on the phone nearby tells them about this too
+    const open = this.calls.find((c) => Math.hypot(c.x - x, c.z - z) < CALL.range);
+    if (open) { open.severity += severity * CALL.share; return; }
+    if (this.calls.length >= CALL.max || this.r() > Math.min(0.95, chance * 1.5)) return;
+    const ped = this.witness(x, z);
+    if (ped) this.startCall(ped, x, z, severity * CALL.share);
   }
+
+  // The passer-by nearest a crime who could see it happen.
+  witness(x, z) {
+    const range = CALL.range * this.sight();
+    let best = null, bd = range;
+    for (const p of this.world.peds) {
+      if (p.cop || p.dead || p.down || p.phone || p.fare || p.state === 'fight' || p.state === 'hail' || p.state === 'board') continue;
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d >= bd || !this.clearLine(p.x, p.z, x, z)) continue;
+      bd = d; best = p;
+    }
+    return best;
+  }
+
+  startCall(ped, x, z, severity) {
+    const call = { ped, x, z, severity, t: CALL.time };
+    ped.phone = call;
+    if (ped.state !== 'flee') ped.state = 'call';
+    this.calls.push(call);
+    this.world.emit({ type: 'witness', call, ped });
+    return call;
+  }
+
+  // The call is off: the caller was hurt, knocked over, scared off, or the heat was cleared.
+  stopCall(call, reason) {
+    const i = this.calls.indexOf(call);
+    if (i < 0) return;
+    this.calls.splice(i, 1);
+    const p = call.ped;
+    p.phone = null;
+    if (reason === 'scared' && !p.dead && !p.down) {
+      const pl = this.world.player;
+      Object.assign(p, { state: 'flee', fleeT: 6, fx: pl.x, fz: pl.z, armsUp: true });
+    } else if (p.state === 'call') p.state = 'return';
+    this.world.emit({ type: 'callStopped', call, reason });
+  }
+
+  stepCalls(dt) {
+    for (const call of [...this.calls]) {
+      const p = call.ped;
+      if (p.dead || p.down > 0 || p.hitT > 0 || !this.world.peds.includes(p)) { this.stopCall(call, 'hurt'); continue; }
+      call.t -= dt;
+      if (call.t > 0) continue;
+      this.calls.splice(this.calls.indexOf(call), 1);
+      p.phone = null;
+      if (p.state === 'call') p.state = 'return';
+      this.add(call.severity);
+      this.world.emit({ type: 'called', call });
+    }
+  }
+
+  // How far anyone can see today, as a share of a clear day's range.
+  sight() { return this.world.weather ? this.world.weather.visibility() : 1; }
 
   // Violence by the player, as reported by the game: what was done, and to whom.
   report(e) {
@@ -118,6 +184,7 @@ export class Police {
   }
 
   clear() {
+    for (const call of [...this.calls]) this.stopCall(call, 'cleared');
     this.points = 0; this.level = 0; this.unseen = 0; this.bust = 0; this.hostile = 0;
     for (const o of this.officers()) if (!o.dead) this.dismiss(o);
     for (const v of this.units()) { v.ai.deployed = false; this.toPatrol(v); }
@@ -125,6 +192,7 @@ export class Police {
 
   // Line of sight from any police car or officer to a point, blocked by buildings.
   canSee(x, z, range = 90) {
+    range *= this.sight();
     for (const v of this.watchers()) {
       if (v.wrecked) continue;
       const d = Math.hypot(v.x - x, v.z - z);
@@ -142,7 +210,8 @@ export class Police {
   route(v) {
     const T = this.traffic, pl = this.world.player;
     const target = T.nearestNode(pl.x, pl.z);
-    v.ai.pts = [{ x: v.x, z: v.z }, ...T.pathTo(v, target.id), { x: pl.x, z: pl.z }];
+    // on the water, the cars can only get as far as the nearest street
+    v.ai.pts = [{ x: v.x, z: v.z }, ...T.pathTo(v, target.id), ...(pl.vehicle?.m.boat ? [] : [{ x: pl.x, z: pl.z }])];
     v.ai.i = 1;
   }
 
@@ -178,6 +247,7 @@ export class Police {
     const w = this.world, pl = w.player;
     if (this.disabled) return;
     this.hostile = Math.max(0, this.hostile - dt);
+    this.stepCalls(dt);
     this.stepChopper(dt);
     const units = this.units();
     // can any unit see the player right now?
@@ -243,7 +313,16 @@ export class Police {
       v.input.throttle = 0; v.input.brake = 0.8; v.input.steer = ai.reverseSteer; v.input.handbrake = false;
       return;
     }
-    const direct = d < 75 && this.clearLine(v.x, v.z, pl.x, pl.z);
+    const afloat = !!pl.vehicle?.m.boat;
+    if (afloat) {
+      // the player is out on the water: wait at the nearest street end rather than drive in
+      const node = this.traffic.nearestNode(pl.x, pl.z);
+      if (Math.hypot(node.x - v.x, node.z - v.z) < 18) {
+        v.input.throttle = 0; v.input.brake = v.speed > 0.6 ? 1 : 0; v.input.steer = 0; v.input.handbrake = false;
+        return;
+      }
+    }
+    const direct = !afloat && d < 75 && this.clearLine(v.x, v.z, pl.x, pl.z);
     if (direct) {
       const target = pl.vehicle || pl;
       const lead = Math.min(1.2, d / 25);
@@ -397,7 +476,7 @@ export class Police {
   // ---- the helicopter ----
   chopperSees() {
     const c = this.chopper, pl = this.world.player;
-    return !!c && !c.ai.leaving && c.health > 0 && c.y > pl.y + 4 && Math.hypot(c.x - pl.x, c.z - pl.z) < CHOPPER.range;
+    return !!c && !c.ai.leaving && c.health > 0 && c.y > pl.y + 4 && Math.hypot(c.x - pl.x, c.z - pl.z) < CHOPPER.range * this.sight();
   }
 
   spawnChopper() {

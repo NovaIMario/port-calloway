@@ -11,12 +11,12 @@ export const SURFACE_COLORS = {
 };
 
 export function buildCityMeshes(city, scene) {
-  const out = { night: [], water: null };
+  const out = { night: [], water: null, wet: { road: [], pave: [] } }; // wet: what darkens in the rain
   const paving = pavingTexture(), noise = noiseTexture();
 
   // Ground slabs: blocks, canal promenades, bridge pavements, coast and piers.
   const slabs = new Geo();
-  const slab = (x0, z0, x1, z1, yb = -0.6) => slabs.box(x0, yb, z0, x1, CURB, z1, 0xffffff, { uvFn: (f, w, h) => [0, 0, w / 8, h / 8] });
+  const slab = (x0, z0, x1, z1, yb = -0.6, under = false) => slabs.box(x0, yb, z0, x1, CURB, z1, 0xffffff, { uvFn: (f, w, h) => [0, 0, w / 8, h / 8], bottom: under });
   for (const g of city.regions) slab(g.x0, g.z0, g.x1, g.z1);
   const deep = WATER_Y - 1.5;
   const bridgeGaps = BRIDGES.map((j) => [line(j) - HALF_ROAD, line(j) + HALF_ROAD]);
@@ -32,9 +32,10 @@ export function buildCityMeshes(city, scene) {
   }
   for (const j of BRIDGES) {
     const z = line(j);
-    slab(CANAL.x0, z + HALF_ROAD, CANAL.x1, z + HALF_ROAD + SIDEWALK, -0.9);
-    slab(CANAL.x0, z - HALF_ROAD - SIDEWALK, CANAL.x1, z - HALF_ROAD, -0.9);
-    slabs.box(CANAL.x0, -0.9, z - HALF_ROAD, CANAL.x1, -0.02, z + HALF_ROAD, 0x9a9a9a, { top: false });
+    // a bridge: two pavements and the road deck between, with an underside for boats to pass beneath
+    slab(CANAL.x0, z + HALF_ROAD, CANAL.x1, z + HALF_ROAD + SIDEWALK, -0.9, true);
+    slab(CANAL.x0, z - HALF_ROAD - SIDEWALK, CANAL.x1, z - HALF_ROAD, -0.9, true);
+    slabs.box(CANAL.x0, -0.9, z - HALF_ROAD, CANAL.x1, -0.02, z + HALF_ROAD, 0x9a9a9a, { top: false, bottom: true });
   }
   const W = line(0) - HALF_ROAD, E = line(N) + HALF_ROAD;
   slab(LAND.x0, LAND.z0, W, LAND.z1, deep);
@@ -47,6 +48,7 @@ export function buildCityMeshes(city, scene) {
   const slabMesh = new THREE.Mesh(slabs.build(), new THREE.MeshLambertMaterial({ map: paving, vertexColors: true }));
   slabMesh.receiveShadow = true;
   scene.add(slabMesh);
+  out.wet.pave.push(slabMesh.material);
 
   // Surfaces laid on top of the slabs.
   const surf = new Geo();
@@ -55,6 +57,7 @@ export function buildCityMeshes(city, scene) {
   const surfMesh = new THREE.Mesh(surf.build(), new THREE.MeshLambertMaterial({ map: noise, vertexColors: true }));
   surfMesh.receiveShadow = true;
   scene.add(surfMesh);
+  out.wet.pave.push(surfMesh.material);
 
   // Roads: lane-marked segments, plain junctions, zebra crossings at signalled junctions.
   const roads = new Geo(), junctions = new Geo(), zebra = new Geo();
@@ -89,8 +92,10 @@ export function buildCityMeshes(city, scene) {
       }
     }
   }
-  const roadMat = new THREE.MeshLambertMaterial({ map: roadTexture(true) });
-  const junctionMat = new THREE.MeshLambertMaterial({ map: roadTexture(false) });
+  // Phong, so that in the rain the tarmac can take on a wet sheen (no shine at all when dry)
+  const roadMat = new THREE.MeshPhongMaterial({ map: roadTexture(true), specular: 0x000000, shininess: 70 });
+  const junctionMat = new THREE.MeshPhongMaterial({ map: roadTexture(false), specular: 0x000000, shininess: 70 });
+  out.wet.road.push(roadMat, junctionMat);
   for (const [geo, mat] of [[roads, roadMat], [junctions, junctionMat], [zebra, new THREE.MeshLambertMaterial({ color: 0xe9e6dc })]]) {
     const m = new THREE.Mesh(geo.build(), mat);
     m.receiveShadow = true;

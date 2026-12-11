@@ -26,6 +26,10 @@ export const MODELS = {
   // thrust is m/s² at full throttle, stall the speed below which the wings stop flying, vr the
   // take-off speed; wingY is the height of the (high) wing
   gull: { name: 'Gull', kind: 'plane', air: 'plane', len: 7.6, wid: 1.6, hgt: 2.6, top: 72, thrust: 6, stall: 24, vr: 22, span: 10.6, wingY: 2.05, wb: 2, tough: 0.9 },
+  // boats (see boats.js): steer is the turn rate in rad/s, grip how hard the water resists the
+  // hull sliding sideways, lean how far it banks into a turn, idleTurn how well it turns when slow
+  tarpon: { name: 'Tarpon', kind: 'speedboat', boat: true, len: 6.2, wid: 2.3, hgt: 1.25, accel: 7, top: 29, steer: 0.85, grip: 1.9, lean: 0.16, wb: 3.6, tough: 1.3 },
+  skipjack: { name: 'Skipjack', kind: 'jetski', boat: true, len: 3.1, wid: 1.15, hgt: 1.15, accel: 9.5, top: 25, steer: 1.5, grip: 2.6, lean: 0.3, idleTurn: 0.45, wb: 1.8, tough: 0.7 },
 };
 
 const SURFACE_GRIP = { road: 1, curb: 0.95, grass: 0.7, sand: 0.55 };
@@ -151,7 +155,8 @@ export function surfaceKind(city, x, z, y) {
 }
 
 // Advance one vehicle. `events` collects things the game reacts to (landings, splashes).
-export function stepVehicle(v, dt, city, grid, events = []) {
+// `wetGrip` is the share of grip a wet road leaves (1 when dry): it costs cornering and braking.
+export function stepVehicle(v, dt, city, grid, events = [], wetGrip = 1) {
   const m = v.m, inp = v.input;
   const f = forwardOf(v.h), rt = rightOf(v.h);
   let vl = v.vx * f.x + v.vz * f.z;
@@ -167,7 +172,7 @@ export function stepVehicle(v, dt, city, grid, events = []) {
       else vl += m.accel * thr * Math.max(0, 1 - (vl / m.top) ** 2) * dt * (0.6 + 0.4 * surf);
     }
     if (brk > 0) {
-      if (vl > 0.5) vl -= m.brake * brk * dt;
+      if (vl > 0.5) vl -= m.brake * brk * dt * (0.6 + 0.4 * wetGrip);
       else if (!dead) vl -= m.accel * 0.7 * brk * Math.max(0, 1 - (-vl / (m.top * 0.3)) ** 2) * dt;
     }
     const coast = thr === 0 && brk === 0 ? 1.2 : 0;
@@ -178,7 +183,7 @@ export function stepVehicle(v, dt, city, grid, events = []) {
     const angle = (-v.steer * m.steer) / (1 + Math.abs(vl) * 0.03);
     let yaw = (vl * Math.tan(angle)) / m.wb;
     if (inp.handbrake) yaw *= 1.45;
-    const grip = (inp.handbrake ? m.grip * 0.16 : m.grip) * surf;
+    const grip = (inp.handbrake ? m.grip * 0.16 : m.grip) * surf * wetGrip;
     vs *= Math.exp(-grip * dt);
     v.slip = Math.abs(vs);
     v.h += (yaw + v.spin) * dt;

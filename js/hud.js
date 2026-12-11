@@ -18,6 +18,17 @@ export const WEAPON_ICONS = {
   launcher: 'M4 8h46v8H4zM50 6.5l11 5.5-11 5.5zM18 16h5l2 6h-5zM32 16h4l1 4h-4zM24 3h8v5h-8z',
   grenade: 'M23 14a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM28 2h8v5h-8zM36 3l8-2v3l-8 2z',
 };
+// Weather symbols for the corner under the map, drawn as strokes in a 24 x 24 box.
+const CLOUD = 'M7 15h10.5a3.5 3.5 0 0 0 .3-7A5.5 5.5 0 0 0 7.3 8.6 3.2 3.2 0 0 0 7 15z';
+export const WEATHER_ICONS = {
+  sun: 'M12 7.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9zM12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8',
+  moon: 'M19.5 14.5A8 8 0 1 1 9.5 4.5a6.3 6.3 0 0 0 10 10z',
+  cloudy: 'M7 18h10.5a3.5 3.5 0 0 0 .3-7A5.5 5.5 0 0 0 7.3 11.6 3.2 3.2 0 0 0 7 18z',
+  rain: CLOUD + 'M9 18l-1.2 3M13 18l-1.2 3M17 18l-1.2 3',
+  storm: CLOUD + 'M13.5 15.5l-3 4h3.5l-2.5 4',
+  fog: 'M4 8h16M3 12h18M6 16h12M8 20h8',
+};
+const PHONE = 'M7 3h3l1.5 4.5-2 1.5a11 11 0 0 0 5.5 5.5l1.5-2L21 14v3a2 2 0 0 1-2 2A16 16 0 0 1 5 5a2 2 0 0 1 2-2z';
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 const MAP = { x0: LAND.x0 - 60, z0: LAND.z0 - 60, x1: LAND.x1 + 60, z1: 660, s: 1 };
 
@@ -53,7 +64,7 @@ export function renderCityMap(city) {
   return { canvas: c, ...MAP };
 }
 
-const BLIP = { mission: '#f2c230', target: '#ff5a4f', police: '#4f8cff', poi: '#ffffff', stunt: '#f2c230', friend: '#4fd18b', air: '#7fd3ff', ...SHOP_COLORS };
+const BLIP = { mission: '#f2c230', target: '#ff5a4f', police: '#4f8cff', poi: '#ffffff', stunt: '#f2c230', friend: '#4fd18b', air: '#7fd3ff', boat: '#3fd0c9', witness: '#ff6b7f', ...SHOP_COLORS };
 
 export class Hud {
   constructor(city) {
@@ -71,6 +82,51 @@ export class Hud {
     this.hurtLevel = 0;
     this.mark = { t: 0, kind: '' };
     this.lastWeapon = null;
+    this.lastWeather = '';
+    this.callerEls = [];
+    this.clock = 0;
+  }
+
+  // The weather by the clock: an icon (the sun or the moon when it's clear) and its name.
+  weather(wx) {
+    const key = wx ? `${wx.icon}|${wx.name}` : '';
+    if (key === this.lastWeather) return;
+    this.lastWeather = key;
+    $('weather').hidden = !wx;
+    if (!wx) return;
+    $('weather-icon').innerHTML = `<path d="${WEATHER_ICONS[wx.icon]}"/>`;
+    $('weather-name').textContent = wx.name;
+    $('weather').title = wx.name;
+  }
+
+  // Witnesses on the phone to the police: a warning at the top with the time they need, and a
+  // ring over each caller's head that runs down as the call goes on.
+  calls(list) {
+    const box = $('calls');
+    box.hidden = !list.length;
+    if (list.length) {
+      const text = list.length > 1 ? `${list.length} witnesses are calling the police` : 'A witness is calling the police';
+      if ($('calls-text').textContent !== text) $('calls-text').textContent = text;
+      const left = Math.min(...list.map((c) => c.left));
+      $('calls-bar').style.width = (left * 100).toFixed(1) + '%';
+    }
+    const host = $('callers');
+    list.forEach((c, i) => {
+      let el = this.callerEls[i];
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'caller';
+        el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PHONE}"/></svg>`;
+        host.appendChild(el);
+        this.callerEls[i] = el;
+      }
+      el.hidden = !c.screen;
+      if (c.screen) {
+        el.style.transform = `translate(${c.screen.x.toFixed(0)}px, ${c.screen.y.toFixed(0)}px)`;
+        el.style.setProperty('--left', c.left.toFixed(3));
+      }
+    });
+    for (let i = list.length; i < this.callerEls.length; i++) this.callerEls[i].hidden = true;
   }
 
   // The red edge of the screen when you are hurt.
@@ -153,6 +209,9 @@ export class Hud {
     $('hurt').style.opacity = Math.max(this.hurtLevel, low).toFixed(2);
     $('prompt').hidden = !extra.prompt;
     if (extra.prompt) $('prompt').innerHTML = extra.prompt;
+    this.weather(extra.weather);
+    this.calls(extra.calls || []);
+    this.clock += dt;
     $('radio').textContent = extra.radio || '';
     $('radio').classList.toggle('show', !!extra.radioShow);
 
@@ -190,6 +249,7 @@ export class Hud {
       const max = (W / 2 - 10) / scale;
       const d = Math.hypot(dx, dz);
       if ((b.shop || b.local) && d > max) continue; // shops (and the like) only show when they are on the map
+      if (b.flash && Math.floor(this.clock * 4) % 2) continue;
       const k = d > max ? max / d : 1;
       g.fillStyle = BLIP[b.kind] || '#fff';
       g.strokeStyle = 'rgba(0,0,0,0.7)';

@@ -65,11 +65,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1118; col
 #minimap { width: 180px; height: 180px; border-radius: 18px; box-shadow: 0 4px 18px rgba(0,0,0,0.45), 0 0 0 2px rgba(255,255,255,0.12); }
 .under-map { display: flex; gap: 12px; font-weight: 600; font-size: 14px; }
 #clock { color: var(--muted); font-variant-numeric: tabular-nums; }
+#weather { display: inline-flex; align-items: center; gap: 5px; }
+#weather-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.6)); }
 
 #objective { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); max-width: min(560px, 70vw); text-align: center;
   background: var(--panel); padding: 8px 16px; border-radius: 10px; font-weight: 600; font-size: 16px; backdrop-filter: blur(6px); }
 #timer { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); font: 700 28px var(--display); font-variant-numeric: tabular-nums; }
 #timer.low { color: var(--bad); }
+#calls { position: absolute; top: 104px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 9px; white-space: nowrap;
+  background: rgba(70, 12, 22, 0.72); border: 1px solid rgba(255, 107, 127, 0.55); padding: 6px 12px; border-radius: 10px; font-weight: 600; font-size: 15px; }
+#calls svg { width: 18px; height: 18px; fill: #ff6b7f; flex: none; animation: ring .5s ease-in-out infinite; }
+@keyframes ring { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
+#calls .bar { width: 70px; }
+#calls .bar > div { background: #ff6b7f; transition: none; }
+#callers { position: absolute; inset: 0; }
+.caller { position: absolute; left: 0; top: 0; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(#ff6b7f calc(var(--left, 1) * 360deg), rgba(0, 0, 0, 0.5) 0); filter: drop-shadow(0 1px 2px rgba(0,0,0,0.8)); }
+.caller svg { width: 24px; height: 24px; padding: 4px; border-radius: 50%; background: #2a0d14; fill: #ff8a9a; }
 
 #car-panel { position: absolute; right: 22px; bottom: 20px; text-align: right; display: grid; justify-items: end; gap: 4px; }
 .speed { font: 700 46px var(--display); line-height: 1; font-variant-numeric: tabular-nums; }
@@ -167,5 +179,7 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
   .speed { font-size: 34px; }
   #car-panel { bottom: 200px; }
   #radio { top: 170px; }
+  #weather-name { display: none; }
+  #calls { top: 96px; font-size: 13px; }
   .controls { grid-template-columns: 1fr; }
 }

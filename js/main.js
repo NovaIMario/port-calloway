@@ -4,6 +4,7 @@ import { createScene } from './render/scene.js';
 import { buildCityMeshes } from './render/cityMesh.js';
 import { buildProps } from './render/props.js';
 import { createVehicleMesh, updateVehicleMesh } from './render/vehicles.js';
+import { setPlayerLook } from './render/boats.js';
 import { CrowdRenderer, PlayerView } from './render/people.js';
 import { PickupView } from './render/pickups.js';
 import { ProjectileView } from './render/projectiles.js';
@@ -44,6 +45,7 @@ async function boot() {
 
   game.start();
   playerView.setLook(lookOf(world.player.outfit));
+  setPlayerLook(playerView.look); // the same object, kept up to date by setLook: who you see at a boat's wheel
   rig.yaw = world.player.h;
   rig.snap();
   window.portCalloway = game; // handy in the console
@@ -123,7 +125,7 @@ async function boot() {
     input.endFrame();
     for (const [v, view] of views) updateVehicleMesh(view, v, world.time);
     playerView.update(world.player);
-    crowd.update(world.peds);
+    crowd.update(world.peds, world.weather?.rain ?? 0);
     gfx.renderer.render(gfx.scene, gfx.camera);
   }
   requestAnimationFrame(frame);

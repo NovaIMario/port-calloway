@@ -1,8 +1,27 @@
-// Particles (smoke, fire, sparks, splashes), tyre marks, bullet tracers and muzzle flashes.
+// Particles (smoke, fire, sparks, splashes), tyre marks, bullet tracers, muzzle flashes, and the
+// foam a boat leaves on the water.
 import * as THREE from 'three';
 
 const MAX = 1800;
 const TRACERS = 128;
+const FOAM = 420;
+
+// A soft, mottled patch of foam: white, fading out to the edge.
+function foamTexture() {
+  const s = 64, c = document.createElement('canvas');
+  c.width = c.height = s;
+  const g = c.getContext('2d'), img = g.createImageData(s, s);
+  for (let y = 0; y < s; y++) {
+    for (let x = 0; x < s; x++) {
+      const dx = ((x + 0.5) / s) * 2 - 1, dy = ((y + 0.5) / s) * 2 - 1, r = Math.hypot(dx, dy);
+      const i = (y * s + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+      img.data[i + 3] = Math.round(255 * Math.max(0, 1 - r) ** 1.4 * (0.45 + 0.55 * Math.random()));
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return new THREE.CanvasTexture(c);
+}
 
 export class Effects {
   constructor(scene) {
@@ -51,6 +70,28 @@ export class Effects {
     this.tracerLines.renderOrder = 6;
     scene.add(this.tracerLines);
     this.tracers = [];
+
+    // foam: flat discs on the water that spread and fade; drawn additively, so fading one is
+    // just darkening its colour towards black
+    this.foamMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: foamTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), FOAM);
+    // added light, so in fog it should fade to nothing rather than to the fog's colour
+    this.foamMesh.material.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', THREE.ShaderChunk.fog_fragment.replace('fogColor', 'vec3(0.0)'));
+    };
+    this.foamMesh.setColorAt(0, new THREE.Color());
+    this.foamMesh.count = 0;
+    this.foamMesh.frustumCulled = false;
+    this.foamMesh.renderOrder = 2;
+    scene.add(this.foamMesh);
+    this.foams = [];
+    this.fc = new THREE.Color();
+  }
+
+  // A patch of foam on the water: radius `size`, spreading at `grow` m/s, gone after `life` s.
+  foam(x, y, z, size, grow, life, k = 1) {
+    if (this.foams.length >= FOAM) this.foams.shift();
+    this.foams.push({ x, y, z, size, grow, life, k, age: 0 });
   }
 
   tracer(x0, y0, z0, x1, y1, z1) {
@@ -200,5 +241,22 @@ export class Effects {
     tg.setDrawRange(0, k * 2);
     tg.attributes.position.needsUpdate = true;
     tg.attributes.color.needsUpdate = true;
+    // foam spreads out and fades
+    this.foams = this.foams.filter((f) => (f.age += dt) < f.life);
+    let j = 0;
+    for (const f of this.foams) {
+      const sc = f.size + f.grow * f.age, a = (1 - f.age / f.life) ** 1.5 * 0.3 * f.k;
+      this.dummy.position.set(f.x, f.y, f.z);
+      this.dummy.rotation.set(0, 0, 0);
+      this.dummy.scale.set(sc, 1, sc);
+      this.dummy.updateMatrix();
+      this.foamMesh.setMatrixAt(j, this.dummy.matrix);
+      this.foamMesh.setColorAt(j, this.fc.setRGB(a, a, a));
+      j++;
+    }
+    this.dummy.scale.set(1, 1, 1);
+    this.foamMesh.count = j;
+    this.foamMesh.instanceMatrix.needsUpdate = true;
+    if (this.foamMesh.instanceColor) this.foamMesh.instanceColor.needsUpdate = true;
   }
 }

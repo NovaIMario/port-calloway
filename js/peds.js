@@ -1,5 +1,7 @@
 // Pedestrians walk loops around each block's pavement, cross at corners, scatter when
 // something dangerous happens nearby, get knocked flying by cars, and sometimes punch back.
+// A witness calling the police (see police.js) stands and films whatever they saw, and backs
+// away if you come for them. In the rain people hurry, and some put up umbrellas.
 import { HALF_ROAD } from './city.js';
 import { heightAt } from './citygen.js';
 import { GRAVITY } from './physics.js';
@@ -40,14 +42,21 @@ function nearestS(L, x, z) {
 
 // A person in random clothes. `extra` overrides anything (a police uniform, a state).
 export function makePerson(r, x, z, y, extra = {}) {
-  return {
+  const p = {
     x, z, y, h: r() * 6.28, vx: 0, vz: 0, vy: 0, speed: 0,
     skin: pick(r, SKIN), shirt: pick(r, SHIRTS), trousers: pick(r, TROUSERS), hair: pick(r, HAIR), sleeves: r() < 0.6,
     swing: 0, phase: r() * 6, down: 0, downTime: 0, health: 100, walk: 1.1 + r() * 0.5, state: 'walk', dir: r() < 0.5 ? 1 : -1,
     hitT: 0, punchT: 0,
     ...extra,
   };
+  // nearly half carry an umbrella for when it rains (taken from the phase, so the random
+  // sequence everything else is drawn from stays as it was)
+  const k = (p.phase * 7.31) % 1;
+  p.umbrella = k < 0.45 ? UMBRELLAS[Math.floor(k * 40) % UMBRELLAS.length] : 0;
+  return p;
 }
+
+const UMBRELLAS = [0x15171c, 0x1f2f4f, 0x9c1f24, 0x2f5a3a, 0x4a2d5c, 0xd7a43b, 0x2b2f36];
 
 export class Peds {
   constructor(world, seed = 9) {
@@ -71,7 +80,7 @@ export class Peds {
   // Something scary happened at (x, z): people within `radius` run away from it.
   scare(x, z, radius = 25, from = null) {
     for (const p of this.world.peds) {
-      if (p.down || p.cop || p.dead || p.state === 'flee') continue;
+      if (p.down || p.cop || p.dead || p.state === 'flee' || p.fare) continue;
       const d = Math.hypot(p.x - x, p.z - z);
       if (d < radius) this.flee(p, x, z, 3 + this.r() * 3);
     }
@@ -98,6 +107,7 @@ export class Peds {
 
   update(dt) {
     const w = this.world, pl = w.player;
+    this.rain = w.weather?.rain ?? 0;
     this.timer -= dt;
     if (this.timer <= 0) { this.timer = 0.6; this.stream(); }
     for (const p of w.peds) this.step(p, dt);
@@ -144,6 +154,17 @@ export class Peds {
       return;
     }
     if (p.state === 'board') { tx = p.tx ?? p.x; tz = p.tz ?? p.z; speed = 2.4; } // walking to the taxi
+    if (p.state === 'call') {
+      // on the phone to the police: film what happened, and back off if you come for them
+      const pl = w.player, dx = p.x - pl.x, dz = p.z - pl.z, d = Math.hypot(dx, dz) || 1;
+      if (!p.phone) p.state = 'return';
+      else if (d < 9) { tx = p.x + (dx / d) * 5; tz = p.z + (dz / d) * 5; speed = 3.6; }
+      else {
+        p.speed = 0; p.swing = 0;
+        p.h = lerpAngle(p.h, Math.atan2(-dx, -dz), 1 - Math.exp(-6 * dt));
+        return;
+      }
+    }
     if (p.state === 'fight') {
       const pl = w.player;
       p.fightT -= dt;
@@ -172,7 +193,7 @@ export class Peds {
     } else if (p.state === 'cross') {
       tx = p.tx; tz = p.tz; speed = p.walk * 1.25;
       if (Math.hypot(tx - p.x, tz - p.z) < 0.8) { p.state = 'walk'; p.loop = p.nextLoop; p.s = nearestS(p.loop.L, p.x, p.z); }
-    } else if (p.state !== 'fight' && p.state !== 'board') {
+    } else if (p.state !== 'fight' && p.state !== 'board' && p.state !== 'call') {
       if (!p.loop || p.state === 'return') {
         const o = this.regionAt(p.x, p.z) || this.nearestLoop(p.x, p.z);
         if (!o) return;
@@ -184,7 +205,7 @@ export class Peds {
       if (p.state === 'walk') {
         const L = p.loop.L;
         const before = p.s;
-        p.s += p.dir * p.walk * dt;
+        p.s += p.dir * p.walk * (1 + this.rain * (p.umbrella ? 0.15 : 0.5)) * dt;
         // at a corner, maybe cross the road
         const corners = [0, L.w, L.w + L.d, 2 * L.w + L.d, L.P];
         for (const c of corners) {
@@ -192,6 +213,7 @@ export class Peds {
         }
         if (p.state === 'walk') { const q = loopPoint(L, p.s); tx = q.x; tz = q.z; speed = p.walk; }
         else { tx = p.tx; tz = p.tz; speed = p.walk; }
+        speed *= 1 + this.rain * (p.umbrella ? 0.15 : 0.5); // hurrying out of the rain
       }
     }
     const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
@@ -235,7 +257,8 @@ export class Peds {
   stream() {
     const w = this.world, pl = w.player;
     const far = (p) => Math.hypot(p.x - pl.x, p.z - pl.z);
-    w.peds = w.peds.filter((p) => p.fare || far(p) < 135); // someone waiting for your taxi stays put
+    // someone waiting for your taxi stays put, and so does anyone on the phone to the police
+    w.peds = w.peds.filter((p) => p.fare || p.phone || far(p) < 135);
     // a lot of bodies about: tidy away the ones furthest off
     const dead = w.peds.filter((p) => p.dead);
     if (dead.length > MAX_BODIES) {
@@ -244,10 +267,11 @@ export class Peds {
       w.peds = w.peds.filter((p) => !gone.has(p));
     }
     let alive = w.peds.filter((p) => !p.dead && !p.cop).length;
-    if (alive >= this.target) return;
+    const target = Math.round(this.target * (1 - 0.35 * (this.rain || 0))); // the rain thins the crowds
+    if (alive >= target) return;
     const cf = forwardOf(w.cameraYaw ?? pl.h);
     const near = this.loops.filter((o) => Math.abs((o.g.x0 + o.g.x1) / 2 - pl.x) < 150 && Math.abs((o.g.z0 + o.g.z1) / 2 - pl.z) < 150);
-    for (let k = 0; k < 10 && alive < this.target && near.length; k++) {
+    for (let k = 0; k < 10 && alive < target && near.length; k++) {
       const o = pick(this.r, near);
       const s = this.r() * o.L.P;
       const q = loopPoint(o.L, s);
