@@ -38,6 +38,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1118; col
 #weapon-name { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
 #weapon-ammo { font: 700 15px var(--display); font-variant-numeric: tabular-nums; min-height: 1em; }
 #weapon-ammo.low { color: var(--bad); }
+/* reloading: a bar fills under the count; low on rounds: which button reloads */
+.reload-bar { width: 64px; height: 3px; margin-top: 3px; border-radius: 2px; background: rgba(255,255,255,0.18); overflow: hidden; }
+.reload-bar i { display: block; height: 100%; width: 0; background: var(--accent-2); }
+#weapon-hint { margin-top: 2px; font-size: 11px; color: var(--accent-2); white-space: nowrap; animation: hint 1.2s ease-in-out infinite alternate; }
+#weapon-hint kbd { display: inline-block; min-width: 16px; padding: 0 4px; border-radius: 4px; background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.25); font: 600 11px var(--font); text-align: center; color: var(--ink); }
+@keyframes hint { from { opacity: 0.55; } to { opacity: 1; } }
 
 /* the crosshair: a dot while a gun is drawn, four ticks while aiming */
 #crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
@@ -48,6 +54,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1118; col
 #crosshair i:nth-child(1) { top: -16px; } #crosshair i:nth-child(2) { top: 8px; }
 #crosshair i:nth-child(3) { left: -16px; } #crosshair i:nth-child(4) { left: 8px; }
 #crosshair.aim i { opacity: 1; }
+/* a ring round the crosshair fills while the gun reloads */
+#crosshair::before { content: ''; position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border-radius: 50%; opacity: 0; transition: opacity .12s;
+  background: conic-gradient(var(--accent-2) calc(var(--reload, 0) * 360deg), rgba(255,255,255,0.2) 0);
+  -webkit-mask: radial-gradient(circle, transparent 11px, #000 12px); mask: radial-gradient(circle, transparent 11px, #000 12px); }
+#crosshair.reloading::before { opacity: 0.9; }
 #crosshair[data-mark="hit"] i, #crosshair[data-mark="hit"] b { opacity: 1; background: #ffe7a0; }
 #crosshair[data-mark="kill"] i, #crosshair[data-mark="kill"] b { opacity: 1; background: var(--bad); }
 #crosshair[data-mark="kill"] i:nth-child(1), #crosshair[data-mark="kill"] i:nth-child(2) { transform: rotate(45deg); }
@@ -163,7 +174,7 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 #touch { position: absolute; inset: 0; pointer-events: none; }
 #stick { position: absolute; left: 24px; bottom: 24px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,0.1); border: 2px solid rgba(255,255,255,0.2); pointer-events: auto; touch-action: none; }
 #knob { position: absolute; left: 40px; top: 40px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,0.35); }
-.tbtns { position: absolute; right: 16px; bottom: 120px; display: grid; grid-template-columns: repeat(2, 64px); gap: 10px; pointer-events: auto; }
+.tbtns { position: absolute; right: 16px; bottom: 120px; display: grid; grid-template-columns: repeat(3, 64px); gap: 10px; pointer-events: auto; }
 .tbtns button { padding: 12px 0; font-size: 13px; border-radius: 50%; width: 64px; height: 64px; touch-action: none; }
 .tbtns button.fire { background: rgba(255, 90, 79, 0.35); border-color: rgba(255, 90, 79, 0.6); }
 

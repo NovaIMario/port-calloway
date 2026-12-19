@@ -223,7 +223,9 @@ export class Game {
   combatControls(c) {
     const p = this.world.player;
     if (this.respawn > 0 || this.shop) return { slot: 0 };
-    return { ...c, reload: c.reload && !p.vehicle };
+    // in a car or a boat, R reloads a gun you can shoot out of the window
+    const W = WEAPONS[p.weapon];
+    return { ...c, reload: c.reload && (!p.vehicle || (!!W.driveBy && !p.vehicle.m.air)) };
   }
 
   newGame() {
@@ -443,7 +445,7 @@ export class Game {
           break;
         }
         case 'dry': this.audio.dry(); break;
-        case 'reload': this.audio.reload(WEAPONS[e.id].reload); break;
+        case 'reload': if (e.shell) this.audio.shell(); else this.audio.reload(WEAPONS[e.id].reload); break;
         case 'weapon': this.audio.blip(0.25); break;
         case 'copsOut': this.audio.door(); break;
         case 'vehicleAdded': this.onVehicle?.add(e.v); break;
@@ -767,6 +769,12 @@ export class Game {
     this.searchlight.update({ x: c.x, y: c.y - 0.3, z: c.z }, to, env.night);
   }
 
+  // What reloads on the device in use, for the HUD's hint.
+  reloadKey() {
+    if (this.device === 'gamepad') return this.world.player.vehicle ? 'D-pad ↓' : 'X';
+    return this.device === 'touch' ? 'Reload' : 'R';
+  }
+
   // The person a hip-fired (or gamepad-aimed) shot would go to, as a point on screen.
   targetMark() {
     const p = this.world.player, W = WEAPONS[p.weapon];
@@ -832,7 +840,10 @@ export class Game {
       this.hud.update(dt, w, {
         prompt: this.prompt(), heat: this.police.level, heatSeen: this.police.seen, blips: this.blips(), yaw: this.rig.yaw,
         timer: this.timer, radio: this.audio.stationName(), radioShow: this.audio.showName > 0 && !!p.vehicle,
-        weapon: showWeapon ? { id: W.id, name: W.name, melee: !!W.melee, thrown: !!W.thrown, mag: a?.mag ?? 0, ammo: a?.ammo ?? 0, reloading: p.reloadT > 0 } : null,
+        weapon: showWeapon ? {
+          id: W.id, name: W.name, melee: !!W.melee, thrown: !!W.thrown, mag: a?.mag ?? 0, ammo: a?.ammo ?? 0, size: W.mag,
+          reloading: p.reloadT > 0, reloadK: p.reloadT > 0 ? 1 - p.reloadT / (p.reloadDur || 1) : 0, key: this.reloadKey(),
+        } : null,
         crosshair: p.health > 0 && !p.scoped && (p.aiming || p.driveAim) ? 'aim' : null,
         scope: p.health > 0 && p.scoped,
         target: this.targetMark(),

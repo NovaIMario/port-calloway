@@ -11,7 +11,7 @@ export const WEAPONS = {
   bat: { id: 'bat', slot: 1, name: 'Bat', model: 'ash baseball bat', melee: true, dmg: 48, rate: 0.62, range: 2.1, swing: 0.42, knock: 0.6, desc: 'Hits much harder than your fists and knocks people down.' },
   pistol: { id: 'pistol', slot: 2, name: 'Pistol', model: 'Kestrel 9 mm', dmg: 34, rate: 0.2, mag: 12, reload: 1.2, spread: 0.012, range: 90, start: 36, pack: 24, driveBy: true },
   smg: { id: 'smg', slot: 3, name: 'SMG', model: 'Squall', dmg: 19, rate: 0.085, auto: true, mag: 30, reload: 1.6, spread: 0.04, range: 70, start: 90, pack: 60, driveBy: true },
-  shotgun: { id: 'shotgun', slot: 4, name: 'Shotgun', model: 'Breaker pump-action', dmg: 15, pellets: 8, rate: 0.8, mag: 6, reload: 2.1, spread: 0.075, range: 38, start: 18, pack: 12, twoHand: true },
+  shotgun: { id: 'shotgun', slot: 4, name: 'Shotgun', model: 'Breaker pump-action', dmg: 15, pellets: 8, rate: 0.8, mag: 6, reload: 2.1, shell: 0.42, spread: 0.075, range: 38, start: 18, pack: 12, twoHand: true },
   rifle: { id: 'rifle', slot: 5, name: 'Carbine', model: 'Gannet', dmg: 40, rate: 0.12, auto: true, mag: 30, reload: 1.9, spread: 0.016, range: 140, start: 90, pack: 60, twoHand: true },
   // a scoped rifle: hold aim to look through the scope
   sniper: { id: 'sniper', slot: 6, name: 'Sniper rifle', model: 'Heron bolt-action', dmg: 140, rate: 1.3, mag: 5, reload: 2.4, spread: 0.05, aimSpread: 0.0012, range: 420, start: 15, pack: 10, twoHand: true, scope: true, desc: 'Bolt-action with a scope: hold aim to zoom in. One shot is usually enough.' },
@@ -277,12 +277,24 @@ export class Combat {
     return this.select(group[(i + 1) % group.length]);
   }
 
+  // Start a reload. Magazine guns swap the magazine (the rounds left in it are kept); the shotgun
+  // is loaded a shell at a time, carries on until it is full, and can fire between shells.
   reload() {
     const p = this.world.player, W = WEAPONS[p.weapon], a = p.arms[p.weapon];
     if (W.melee || !a || p.reloadT > 0 || a.mag >= W.mag || a.ammo <= 0) return false;
-    p.reloadT = p.reloadDur = W.reload;
-    this.world.emit({ type: 'reload', id: W.id });
+    p.reloadT = p.reloadDur = W.shell || W.reload;
+    this.world.emit({ type: 'reload', id: W.id, shell: !!W.shell });
     return true;
+  }
+
+  // A reload's step ran out: the magazine goes in, or one shell does (and the next one starts).
+  reloaded() {
+    const p = this.world.player, W = WEAPONS[p.weapon], a = p.arms[p.weapon];
+    p.reloadT = 0;
+    if (!a) return;
+    if (!W.shell) { topUp(a, W); return; }
+    if (a.ammo > 0 && a.mag < W.mag) { a.mag++; a.ammo--; }
+    if (a.ammo > 0 && a.mag < W.mag) this.reload();
   }
 
   // c: this step's controls. aim: the camera's ray { o, d, free }, or null.
@@ -294,7 +306,7 @@ export class Combat {
     if (p.hurtT > 6 && p.health > 0 && p.health < 50) p.health = Math.min(50, p.health + dt * 2);
     if (p.reloadT > 0) {
       p.reloadT -= dt;
-      if (p.reloadT <= 0) { p.reloadT = 0; const a = p.arms[p.weapon]; if (a) topUp(a, WEAPONS[p.weapon]); }
+      if (p.reloadT <= 0) this.reloaded();
     }
     const alive = p.health > 0 && p.down === 0 && !p.chute;
     if (alive) {
@@ -314,7 +326,10 @@ export class Combat {
     p.hold = c.fire ? p.hold + dt : 0;
     p.queued = c.fireHit ? 0.25 : Math.max(0, (p.queued || 0) - dt);
     const pull = W.auto ? c.fire : p.queued > 0 || (c.fire && p.hold > W.rate * 2.2);
-    if (alive && pull && p.fireT <= 0 && p.reloadT <= 0) {
+    // pulling the trigger halfway through loading a shotgun fires the shells already in it
+    const between = W.shell && p.reloadT > 0 && held && held.mag > 0;
+    if (alive && pull && p.fireT <= 0 && (p.reloadT <= 0 || between)) {
+      if (between) p.reloadT = 0;
       p.queued = 0;
       if (!p.vehicle) this.attack(aim);
       else if (p.driveAim) this.driveBy(aim);

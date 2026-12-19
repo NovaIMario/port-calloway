@@ -355,6 +355,13 @@ export class GameAudio {
     this.noiseHit(t + 0.05, 0.03, 0.22, 'bandpass', 2400, this.sfx);
     this.noiseHit(t + seconds * 0.85, 0.05, 0.3, 'bandpass', 1500, this.sfx);
   }
+  // one shell pushed into a shotgun's tube
+  shell() {
+    if (!this.ok()) return;
+    const t = this.ctx.currentTime;
+    this.noiseHit(t + 0.02, 0.025, 0.2, 'bandpass', 2900, this.sfx);
+    this.noiseHit(t + 0.3, 0.035, 0.16, 'bandpass', 1300, this.sfx);
+  }
   punch(hit = true, near = 1, bat = false) {
     if (!this.ok() || near <= 0) return;
     const t = this.ctx.currentTime;

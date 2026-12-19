@@ -63,7 +63,7 @@ export class Input {
       jump: this.hit('Space'),
       enter: this.hit('KeyF', 'KeyE', 'Enter'),
       horn: this.down('KeyH'),
-      radio: this.hit('KeyR'),
+      radio: this.hit('KeyT'),
       map: this.hit('KeyM'),
       pause: this.hit('Escape', 'KeyP'),
       camera: this.hit('KeyC'),
@@ -133,12 +133,14 @@ export class Input {
       c.nextWeapon ||= edge(5) || edge(15);
       c.prevWeapon ||= edge(14);
     } else {
-      // in a car the triggers drive: hold B to lean out and aim, X to shoot (and the horn otherwise)
+      // in a car the triggers drive: hold B to lean out and aim, X to shoot (and the horn otherwise);
+      // the d-pad's down reloads
       c.horn ||= pressed(2) && !pressed(1);
       c.radio ||= edge(5);
       c.aim ||= pressed(1);
       c.fire ||= pressed(1) && pressed(2);
       c.fireHit ||= pressed(1) && edge(2);
+      c.reload ||= edge(13);
       c.nextWeapon ||= edge(15);
       c.prevWeapon ||= edge(14);
     }
@@ -175,6 +177,7 @@ export class Input {
     c.pause ||= t.hits.has('pause');
     c.fire ||= t.buttons.has('fire');
     c.fireHit ||= t.hits.has('fire');
+    c.reload ||= t.hits.has('reload');
     if (!onFoot && t.buttons.has('fire')) c.aim = true; // shooting from a car aims where the camera looks
     c.nextWeapon ||= t.hits.has('gun');
   }

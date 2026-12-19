@@ -26,7 +26,7 @@
         <div id="cash">$0</div>
         <div id="weapon" hidden>
           <svg id="weapon-icon" viewBox="0 0 64 24" aria-hidden="true"></svg>
-          <div><div id="weapon-name"></div><div id="weapon-ammo"></div></div>
+          <div><div id="weapon-name"></div><div id="weapon-ammo"></div><div id="weapon-reload" class="reload-bar" hidden><i></i></div><div id="weapon-hint" hidden></div></div>
         </div>
       </div>
       <div id="heat" aria-label="Police heat"><i></i><i></i><i></i><i></i><i></i></div>
@@ -61,6 +61,7 @@
       <div id="stick"><div id="knob"></div></div>
       <div class="tbtns">
         <button data-t="fire" class="fire">Fire</button><button data-t="gun">Gun</button>
+        <button data-t="reload">Reload</button>
         <button data-t="enter">Car</button><button data-t="brake">Brake</button>
         <button data-t="horn">Horn</button><button data-t="radio">Radio</button>
         <button data-t="map">Map</button><button data-t="pause">II</button>
@@ -121,7 +122,8 @@
         <div><kbd>Left click</kbd> shoot or punch</div>
         <div><kbd>Right click</kbd> aim (hold)</div>
         <div><kbd>1</kbd>–<kbd>8</kbd> <kbd>Wheel</kbd> change weapon</div>
-        <div><kbd>R</kbd> reload, or radio in a car</div>
+        <div><kbd>R</kbd> reload (in a car too)</div>
+        <div><kbd>T</kbd> change radio station</div>
         <div><kbd>M</kbd> map</div>
         <div><kbd>C</kbd> camera distance</div>
         <div><kbd>H</kbd> horn · <kbd>Esc</kbd> pause</div>

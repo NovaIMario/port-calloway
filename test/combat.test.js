@@ -286,3 +286,50 @@ test('through the scope, the sniper rifle drops someone a long way off', () => {
   assert.ok(q.dead);
   assert.ok(world.events.some((e) => e.type === 'pedKilled' && e.weapon === 'sniper'));
 });
+
+test('the shotgun loads a shell at a time, carries on until full, and can fire between shells', () => {
+  const { world, combat, p } = setup();
+  combat.give('shotgun', 30); // 6 in the gun, 24 spare
+  combat.select('shotgun');
+  const pump = () => { run(combat, WEAPONS.shotgun.rate - 0.4); shoot(world, combat); }; // one shot per pump
+  for (let k = 0; k < 3; k++) pump();
+  assert.equal(p.arms.shotgun.mag, 3);
+  run(combat, 0.9);
+  combat.update(DT, { reload: true }, null);
+  assert.ok(world.events.some((e) => e.type === 'reload' && e.shell), 'a shell goes in, with its own sound');
+  assert.ok(p.reloadT > 0 && p.reloadT <= WEAPONS.shotgun.shell);
+  assert.equal(p.reloadDur, WEAPONS.shotgun.shell);
+  run(combat, WEAPONS.shotgun.shell + 0.05);
+  assert.equal(p.arms.shotgun.mag, 4, 'one shell per step');
+  // it keeps loading by itself until the tube is full
+  run(combat, WEAPONS.shotgun.shell * 2 + 0.1);
+  assert.deepEqual(p.arms.shotgun, { mag: 6, ammo: 21 });
+  assert.equal(p.reloadT, 0);
+  // empty it a little, start loading, and fire before it's full: the shells already in it go
+  pump();
+  pump();
+  run(combat, WEAPONS.shotgun.rate);
+  combat.update(DT, { reload: true }, null);
+  run(combat, WEAPONS.shotgun.shell + 0.05);
+  assert.equal(p.arms.shotgun.mag, 5);
+  assert.ok(p.reloadT > 0, 'still loading');
+  combat.update(DT, CLICK, null);
+  assert.equal(p.arms.shotgun.mag, 4, 'fired between shells');
+  assert.equal(p.reloadT, 0, 'and stopped loading');
+});
+
+test('a reload keeps the rounds left in the magazine and records how long it takes', () => {
+  const { world, combat, p } = setup();
+  combat.give('smg', 60);
+  combat.select('smg');
+  const full = p.arms.smg.mag;
+  shoot(world, combat);
+  run(combat, 0.3);
+  const left = p.arms.smg.mag, spare = p.arms.smg.ammo;
+  assert.ok(left < full);
+  combat.update(DT, { reload: true }, null);
+  assert.equal(p.reloadDur, WEAPONS.smg.reload);
+  run(combat, WEAPONS.smg.reload + 0.1);
+  assert.equal(p.arms.smg.mag, full);
+  assert.equal(p.arms.smg.ammo, spare - (full - left), 'only the rounds fired are replaced');
+});

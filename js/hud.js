@@ -145,8 +145,20 @@ export class Hud {
       $('weapon-name').textContent = w.name;
       el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap');
     }
-    $('weapon-ammo').textContent = w.melee ? '' : w.thrown ? `× ${w.mag + w.ammo}` : w.reloading ? 'Reloading…' : `${w.mag} / ${w.ammo}`;
-    $('weapon-ammo').classList.toggle('low', !w.melee && w.mag === 0);
+    const gun = !w.melee && !w.thrown;
+    $('weapon-ammo').textContent = w.melee ? '' : w.thrown ? `× ${w.mag + w.ammo}` : `${w.mag} / ${w.ammo}`;
+    $('weapon-ammo').classList.toggle('low', gun && w.mag === 0);
+    // reloading: a bar fills under the count; running low: which button reloads
+    const bar = $('weapon-reload');
+    bar.hidden = !(gun && w.reloading);
+    if (!bar.hidden) bar.firstElementChild.style.width = (Math.min(1, w.reloadK) * 100).toFixed(1) + '%';
+    const want = gun && !w.reloading && w.ammo > 0 && w.mag <= Math.max(1, Math.floor(w.size * 0.25));
+    const hint = $('weapon-hint');
+    hint.hidden = !want;
+    if (want && hint.dataset.key !== w.key) {
+      hint.dataset.key = w.key;
+      hint.innerHTML = w.key === 'Reload' ? 'tap <kbd>Reload</kbd>' : `<kbd>${w.key}</kbd> reload`;
+    }
   }
 
   setObjective(text) { $('objective').textContent = text || ''; $('objective').hidden = !text; }
@@ -198,6 +210,10 @@ export class Hud {
     ch.hidden = !extra.crosshair;
     $('scope').hidden = !extra.scope;
     ch.classList.toggle('aim', extra.crosshair === 'aim');
+    // a ring round the crosshair fills while the gun reloads
+    const rl = extra.weapon?.reloading ? extra.weapon.reloadK : 0;
+    ch.classList.toggle('reloading', rl > 0);
+    if (rl > 0) ch.style.setProperty('--reload', rl.toFixed(3));
     this.mark.t -= dt;
     ch.dataset.mark = this.mark.t > 0 ? this.mark.kind : '';
     // who a shot would go to, without free aim

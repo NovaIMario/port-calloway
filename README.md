@@ -13,7 +13,7 @@ Everything is original and generated in code: the city, the cars, the people, th
 - **A procedural city** of about 1.1 km × 1.1 km with eight districts: Downtown, Midtown, Old Town, the docks, Hillside, the Strand, Westgate Works and the Ferry Piers. It also has a canal with bridges, a park with a pond, an arena, a lighthouse and piers.
 - **Arcade driving physics** with a bicycle model, grip and drift, handbrake slides, jumps off six stunt ramps, damage, fires and explosions, and cars that sink in the harbour. There are twelve vehicle models, from the Corso hatchback to the Strongbox armoured truck.
 - **Supercars.** The Halcyon GT, the winged Vantor S and the Volantis X hypercar. Now and then one turns up in traffic or parked on the street. Otherwise you can buy one.
-- **Nine weapons.** Fists, a baseball bat, a pistol, an SMG, a pump shotgun, a carbine, a scoped sniper rifle, a rocket launcher and grenades. Hip fire locks on to whoever is in front of you. Hold aim for an over-the-shoulder view where you aim with the mouse; with the sniper rifle, aiming looks down the scope. Headshots do more damage. Rockets and grenades explode: they knock people flat, wreck cars and set off the cars around them. You can shoot a pistol or SMG out of a car window. Guns reload by themselves when the magazine runs dry. Body armour soaks up damage before your health does.
+- **Nine weapons.** Fists, a baseball bat, a pistol, an SMG, a pump shotgun, a carbine, a scoped sniper rifle, a rocket launcher and grenades. Hip fire locks on to whoever is in front of you. Hold aim for an over-the-shoulder view where you aim with the mouse; with the sniper rifle, aiming looks down the scope. Headshots do more damage. Rockets and grenades explode: they knock people flat, wreck cars and set off the cars around them. You can shoot a pistol or SMG out of a car window. Press R to reload (a bar fills under the ammo count and round the crosshair, and a hint appears when you're running low); a gun also reloads by itself when the magazine runs dry, and the rounds left in a magazine are kept. The shotgun loads a shell at a time and can fire between shells. Body armour soaks up damage before your health does.
 - **A helicopter and a plane.** Two Skylark helicopters wait at the Pier Heliport on the west pier, and two Gull light planes at the North Shore Airstrip. Anyone can take one up. The helicopter can land anywhere flat, rooftops included, and you can get out and walk about up there. The plane takes off from the runway at about 80 km/h; fly too slowly and it stalls. Jump out high up and a parachute opens. A long fall opens one too.
 - **Boats.** Tarpon speedboats and Skipjack jet skis are moored at the piers, along the canal and off the beach. Climb aboard from a pier or the bank. They rise onto the plane at speed, slide through turns, lean and leave a wake. They're low enough to fit under the canal bridges. Police cars can't follow you onto the water, though the helicopter can. Get out near land and you swim ashore; out at sea you have to motor in first. Other boats run their own loops round the harbour and up the canal.
 - **Shops.** Walk into a lit doorway to go in:
@@ -56,7 +56,8 @@ Everything is original and generated in code: the city, the cars, the people, th
 | Left click | shoot or punch |
 | Right click (hold) | aim; in a car, lean out to shoot |
 | 1–8, mouse wheel, Tab | change weapon (1 fists or bat, 2 pistol, 3 SMG, 4 shotgun, 5 carbine, 6 sniper rifle, 7 launcher, 8 grenades) |
-| R | reload on foot, or change radio station in a car |
+| R | reload (on foot, or a pistol or SMG in a car) |
+| T | change radio station |
 | C | camera distance |
 | H | horn |
 | M | map |
@@ -73,9 +74,9 @@ Everything is original and generated in code: the city, the cars, the people, th
 
 Let go of everything and the helicopter hovers; the plane keeps flying at cruise power.
 
-**Gamepad.** On foot, LT aims, RT shoots, X reloads, and RB or the d-pad changes weapon. In a car, hold B to aim and press X to shoot. In a helicopter, RT climbs, LT descends and the left stick flies it. In a plane, RT is the throttle, LT slows down, and the left stick pitches (pull back to climb) and banks.
+**Gamepad.** On foot, LT aims, RT shoots, X reloads, and RB or the d-pad changes weapon. In a car, hold B to aim, press X to shoot and d-pad down to reload. In a helicopter, RT climbs, LT descends and the left stick flies it. In a plane, RT is the throttle, LT slows down, and the left stick pitches (pull back to climb) and banks.
 
-**Touch.** Use the fire button to shoot. The gun button changes weapon. When flying, the Brake and Horn buttons become Up and Down.
+**Touch.** Use the fire button to shoot, the gun button to change weapon and the reload button to reload. When flying, the Brake and Horn buttons become Up and Down.
 
 ## How it's built
 
