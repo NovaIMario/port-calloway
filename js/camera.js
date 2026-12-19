@@ -138,6 +138,28 @@ export class CameraRig {
     this.camera.lookAt(this.look);
   }
 
+  // A cut scene: the story says where the camera goes. A new shot is a cut; a held shot drifts
+  // slowly in. Afterwards the normal camera snaps back in behind the player.
+  cinematic(dt, shot, k) {
+    const e = shot.eye, e2 = shot.eye2 ?? e, s = k * k * (3 - 2 * k);
+    const desired = this.scratchEye ||= new THREE.Vector3();
+    desired.set(e.x + (e2.x - e.x) * s, e.y + (e2.y - e.y) * s, e.z + (e2.z - e.z) * s);
+    const look = this.scratchAt ||= new THREE.Vector3();
+    look.set(shot.at.x, shot.at.y, shot.at.z);
+    if (shot !== this.lastShot) {
+      this.lastShot = shot;
+      this.pos.copy(desired); this.look.copy(look);
+      this.camera.fov = 48; this.camera.updateProjectionMatrix();
+    }
+    this.pos.lerp(desired, 1 - Math.exp(-6 * dt));
+    this.look.lerp(look, 1 - Math.exp(-8 * dt));
+    this.camera.position.copy(this.pos);
+    this.camera.lookAt(this.look);
+    // when the scene ends, the game camera comes back behind the player
+    this.yaw = Math.atan2(shot.at.x - e.x, shot.at.z - e.z);
+    this.snapNext = true;
+  }
+
   // Shorten the camera ray if it passes through a building.
   clip(from, to) {
     const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;

@@ -182,7 +182,7 @@ test('a cut scene frames whoever is speaking, and keeps to one side of them', ()
   const sides = [];
   for (let k = 0; k < 3; k++) {
     const { eye, at } = d.shot;
-    assert.ok(Math.hypot(eye.x - at.x, eye.z - at.z) < 5, 'a close shot');
+    assert.ok(Math.hypot(eye.x - at.x, eye.z - at.z) < 6, 'a close shot');
     // which side of the line between the two of them the camera is on
     sides.push(Math.sign((eye.x - -354) * (115 - 112) - (eye.z - 112) * 0));
     d.skip(); d.update(0.3); d.skip();

@@ -64,7 +64,7 @@ export function renderCityMap(city) {
   return { canvas: c, ...MAP };
 }
 
-const BLIP = { mission: '#f2c230', target: '#ff5a4f', police: '#4f8cff', poi: '#ffffff', stunt: '#f2c230', friend: '#4fd18b', air: '#7fd3ff', boat: '#3fd0c9', witness: '#ff6b7f', ...SHOP_COLORS };
+const BLIP = { mission: '#f2c230', target: '#ff5a4f', police: '#4f8cff', poi: '#ffffff', stunt: '#f2c230', friend: '#4fd18b', air: '#7fd3ff', boat: '#3fd0c9', witness: '#ff6b7f', clue: '#7fd3ff', ...SHOP_COLORS };
 
 export class Hud {
   constructor(city) {

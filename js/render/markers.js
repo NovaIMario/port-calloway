@@ -93,10 +93,13 @@ export class Markers {
   set(list, t, groundAt) {
     let ci = 0, ai = 0;
     for (const m of list) {
-      if (m.vehicle) {
+      if (m.vehicle || m.kind === 'target') {
+        // a red arrow over a car to take, or over someone to fight
         const a = this.arrow(ai++);
         a.visible = true;
-        a.position.set(m.x, (m.y ?? 0) + 4 + Math.sin(t * 4) * 0.35, m.z);
+        const up = m.vehicle ? 4 : 2.6;
+        a.scale.setScalar(m.vehicle ? 1 : 0.6);
+        a.position.set(m.x, (m.y ?? groundAt(m.x, m.z) ?? 0) + up + Math.sin(t * 4) * 0.35, m.z);
         a.rotation.y = t * 2;
         continue;
       }
@@ -105,9 +108,9 @@ export class Markers {
       const r = m.r ?? 4;
       g.visible = true;
       g.position.set(m.x, y, m.z);
-      const color = m.checkpoint ? 0xff8a3a : 0xf2c230;
+      const color = m.kind === 'clue' ? 0x7fd3ff : m.checkpoint ? 0xff8a3a : 0xf2c230;
       g.userData.mat.color.setHex(color); g.userData.ringMat.color.setHex(color);
-      g.userData.col.scale.set(r, m.checkpoint ? 14 : 26, r);
+      g.userData.col.scale.set(r, m.kind === 'clue' ? 2.2 : m.checkpoint ? 14 : 26, r);
       g.userData.ring.scale.set(r, 1, r);
       g.userData.mat.opacity = (m.faint ? 0.1 : 0.26) + Math.sin(t * 3) * 0.04;
       g.userData.ringMat.opacity = m.faint ? 0.3 : 0.9;

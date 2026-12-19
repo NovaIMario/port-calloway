@@ -441,10 +441,10 @@ export class Director {
     // which side: the scene's side, as seen from this pair
     const sg = ux * side.z - uz * side.x > 0 ? 1 : -1, px = -uz * sg, pz = ux * sg;
     if (kind === 'close') {
-      return this.dolly({ x: S.x - ux * 1.35 + px * 0.35, y: S.y + 0.02, z: S.z - uz * 1.35 + pz * 0.35 }, { x: S.x, y: S.y - 0.06, z: S.z });
+      return this.dolly({ x: S.x - ux * 1.9 + px * 0.45, y: S.y + 0.02, z: S.z - uz * 1.9 + pz * 0.45 }, { x: S.x, y: S.y - 0.1, z: S.z });
     }
     // over the listener's shoulder
-    return this.dolly({ x: L.x - ux * 1.15 + px * 0.55, y: L.y + 0.08, z: L.z - uz * 1.15 + pz * 0.55 }, { x: S.x, y: S.y - 0.08, z: S.z });
+    return this.dolly({ x: L.x - ux * 1.7 + px * 1.05, y: L.y + 0.12, z: L.z - uz * 1.7 + pz * 1.05 }, { x: S.x, y: S.y - 0.15, z: S.z });
   }
 
   // A shot drifts in a little while it is held.

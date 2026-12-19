@@ -14,6 +14,7 @@ import { Input } from './input.js';
 import { Hud } from './hud.js';
 import { Game } from './game.js';
 import { ShopUI } from './shopui.js';
+import { StoryUI } from './storyui.js';
 import { lookOf } from './shops.js';
 import { CAST } from './cast.js';
 
@@ -35,6 +36,9 @@ async function boot() {
   const views = new Map();
   const game = new Game({ world, hud, rig, gfx, props, meshes, input });
   const shopUI = new ShopUI(game);
+  const storyUI = new StoryUI(game);
+  Object.assign(game, { storyUI, canvas });
+  if (new URLSearchParams(location.search).has('debug')) window.pc = { game, world, hud, rig }; // for testing in a browser
   game.pickupView = new PickupView(gfx.scene);
   game.projectileView = new ProjectileView(gfx.scene);
 
@@ -91,8 +95,10 @@ async function boot() {
     const pv = world.player.vehicle, mode = pv ? pv.m.air || 'car' : 'foot';
     const c = input.read(game.sensitivity, mode);
     if (mode !== lastMode) { lastMode = mode; touchLabels(mode); }
-    const inShop = shopUI.open;
-    if (running && inShop) {
+    if (running && !paused) storyUI.update();
+    const inShop = shopUI.open || storyUI.open;
+    if (running && storyUI.open) storyUI.pad(c.ui);
+    else if (running && inShop) {
       // the shop has the keyboard; Escape (from outside the dialog) or B on a pad leaves
       if (c.pause) shopUI.close();
       shopUI.pad(c.ui);

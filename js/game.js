@@ -15,6 +15,9 @@ import { Combat, WEAPONS, GUNS, ARMS, blast } from './combat.js';
 import { shopItems, purchase } from './shops.js';
 import { MissionRunner, MISSIONS } from './missions.js';
 import { JobContext } from './jobs.js';
+import { Director } from './director.js';
+import { StoryView } from './render/story.js';
+import { latest, HEADLINES } from './news.js';
 import { Taxi } from './taxi.js';
 import { Effects } from './render/effects.js';
 import { Markers } from './render/markers.js';
@@ -69,8 +72,14 @@ export class Game {
     this.birds = new Birds(world);
     world.systems.push(this.traffic, this.police, this.peds, this.harbour, this.birds);
     this.combat = new Combat(world);
+    this.director = new Director(world, { police: this.police });
     this.jobs = new JobContext(this);
     this.missions = new MissionRunner(this.jobs);
+    this.storyView = new StoryView(gfx.scene);
+    this.newsQueue = [];   // headlines to print once the job that made them is over
+    this.bulletins = [];   // and to read out on the radio, next time you are in a car
+    this.ambientKey = null;
+    this.record = { wanted: 0, holdups: 0, stunt: null };
     this.taxi = new Taxi(world, this.peds);
     this.taxiText = null; // the taxi line on screen, so it is only set when it changes
     this.taxiTold = false;
@@ -110,6 +119,7 @@ export class Game {
       arms: p.arms, weapon: p.weapon, armour: p.armour, garage: p.garage, outfits: p.outfits, outfit: p.outfit,
       taxi: { trips: this.taxi.trips, best: this.taxi.best, earned: this.taxi.earned },
       weather: this.weather.kind,
+      story: this.director.flags, news: this.director.news,
     };
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { /* private mode */ }
   }
@@ -124,6 +134,8 @@ export class Game {
       for (const id of s.done || []) this.missions.done.add(id);
       for (const st of s.stunts || []) this.stunts.add(st);
       w.tod = s.tod ?? w.tod;
+      Object.assign(this.director.flags, s.story || {});
+      this.director.news.push(...(s.news || []));
       // guns, armour, cars and clothes (saves from before they existed simply have none)
       for (const id of ARMS) if (s.arms?.[id]) p.arms[id] = { mag: s.arms[id].mag | 0, ammo: s.arms[id].ammo | 0 };
       p.weapon = WEAPONS[s.weapon] && (s.weapon === 'fist' || p.arms[s.weapon]) ? s.weapon : 'fist';
@@ -195,6 +207,7 @@ export class Game {
     if (r.rob) {
       // the clerk hands it over and hits the alarm
       this.closedUntil[s.id] = w.time + r.close;
+      this.record.holdups++;
       this.onShop?.close();
       this.hud.banner('Hold-up', `+$${r.rob.toLocaleString('en-GB')}`, 2.5, 'bad');
       this.police.report({ type: 'robbery', x: s.x, z: s.z });
@@ -238,6 +251,7 @@ export class Game {
     if (!a) return;
     const m = a.m;
     this.missions.fail('Restarted.');
+    this.lastJob = this.failLatch = null; // restarting: walk back in and it begins again
     const s = this.jobs.point(m.start);
     const w = this.world;
     if (w.player.vehicle) w.exitVehicle();
@@ -247,7 +261,8 @@ export class Game {
 
   fillProgress(el) {
     const done = MISSIONS.filter((m) => this.missions.done.has(m.id)).length;
-    el.innerHTML = `Story: ${done} of ${MISSIONS.length} jobs<br>Stunt jumps: ${this.stunts.size} of ${this.world.city.ramps.length}<br>Taxi fares: ${this.taxi.trips} (best streak ${this.taxi.best})<br>Cash: $${this.world.player.cash.toLocaleString('en-GB')}`;
+    const news = this.latestNews();
+    el.innerHTML = `${news ? `<span class="news-line">Latest news: ${news}</span><br>` : ''}Story: ${done} of ${MISSIONS.length} jobs<br>Stunt jumps: ${this.stunts.size} of ${this.world.city.ramps.length}<br>Taxi fares: ${this.taxi.trips} (best streak ${this.taxi.best})<br>Cash: $${this.world.player.cash.toLocaleString('en-GB')}`;
     document.getElementById('restart-mission').hidden = !this.missions.active;
   }
 
@@ -260,6 +275,16 @@ export class Game {
       c = { ...c, throttle: 0, brake: 0, steer: 0, moveX: 0, moveY: 0, enter: false, jump: false, fire: false, fireHit: false, aim: false };
       if (this.respawn <= 0) this.finishRespawn();
     }
+    // a cut scene, a choice or a fade: the story has the controls (Enter, Space or a click skips a line)
+    const d = this.director;
+    if (d.cinema || d.fade) {
+      if ((c.enter || c.jump || c.fireHit) && d.scene) d.skip();
+      c = { ...c, throttle: 0, brake: 0.6, steer: 0, moveX: 0, moveY: 0, enter: false, jump: false, fire: false, fireHit: false, aim: false, reload: false, slot: 0, nextWeapon: false, prevWeapon: false, lookX: 0, lookY: 0 };
+    } else if (c.enter && !p.vehicle && p.health > 0) {
+      // looking at a clue
+      const clue = d.clueNear(p.x, p.z);
+      if (clue) { d.examine(clue); c = { ...c, enter: false }; }
+    }
     w.update(dt, c, this.rig.yaw);
     this.combat.update(dt, this.combatControls(c), this.rig.aimRay(c.device));
     this.intimidate();
@@ -268,9 +293,20 @@ export class Game {
     this.gullCries(dt);
     this.jobs.update(dt);
     this.missions.update(dt);
+    d.update(dt);
+    this.ambientFires();
+    this.record.wanted = Math.max(this.record.wanted, this.police.level);
+    if (this.bulletins.length && p.vehicle && !this.missions.active && !d.cinema && !d.fade) {
+      this.hud.subtitle('Calloway FM news', HEADLINES[this.bulletins.shift()].radio, 7);
+    }
     // taxi work, while no story job is running and nobody is after you
     this.taxi.update(dt, this.missions.active ? 'mission' : this.police.level > 0 ? 'heat' : this.respawn > 0 || p.health <= 0 ? 'down' : null);
-    if (!this.missions.active && this.respawn <= 0 && !this.taxi.busy) {
+    // a job that just failed waits until you walk off its start point and come back
+    const running = this.missions.active?.m;
+    if (this.lastJob && !running && !this.missions.done.has(this.lastJob.id)) this.failLatch = this.jobs.point(this.lastJob.start);
+    this.lastJob = running ?? null;
+    if (this.failLatch && Math.hypot(p.x - this.failLatch.x, p.z - this.failLatch.z) > 9) this.failLatch = null;
+    if (!this.missions.active && this.respawn <= 0 && !this.taxi.busy && !this.failLatch) {
       const m = this.missions.startable(p.x, p.z);
       if (m) this.missions.start(m);
     }
@@ -401,7 +437,8 @@ export class Game {
           this.audio.gun(e.weapon, 1);
           this.peds.scare(e.x, e.z, 45);
           this.birds.scare(e.x, e.z, 70);
-          if (this.gunfireReport <= 0) { this.gunfireReport = 1.5; pol.report(e); }
+          // a gunfight with Halloran's men is self-defence: nobody phones that in
+          if (this.gunfireReport <= 0 && !this.director.fighting()) { this.gunfireReport = 1.5; pol.report(e); }
           break;
         case 'blast': // a rocket or a grenade (a car going up is handled by explode)
           if (e.weapon !== 'car') {
@@ -422,10 +459,10 @@ export class Game {
         case 'npcPunch': this.audio.punch(true, this.near(e.ped)); break;
         case 'pedHurt':
           this.peds.onHurt(e.ped, e.by, e.weapon);
-          if (byMe(e.by)) pol.report(e);
+          if (byMe(e.by) && !e.ped.gang) pol.report(e);
           break;
         case 'pedKilled':
-          if (byMe(e.by)) { pol.report(e); if (e.by === p) this.hud.hitMark('kill'); }
+          if (byMe(e.by)) { if (!e.ped.gang) pol.report(e); if (e.by === p) this.hud.hitMark('kill'); }
           this.peds.scare(e.ped.x, e.ped.z, 25);
           break;
         case 'carShot': if (e.by === p) pol.report(e); break;
@@ -595,6 +632,7 @@ export class Game {
     const first = !this.stunts.has(ramp.name);
     const cash = first ? 200 + dist * 4 : 40 + dist;
     this.stunts.add(ramp.name);
+    this.record.stunt = ramp.name;
     this.world.player.cash += cash;
     this.hud.banner(first ? `Stunt: ${ramp.name}` : ramp.name, `${dist} m · ${e.airTime.toFixed(1)} s in the air · +$${cash}`, 3.5, 'good');
     this.audio.cash();
@@ -603,9 +641,38 @@ export class Game {
 
   onMissionDone(m) {
     this.writeSave();
-    if (m.id === 'lastorders') {
-      setTimeout(() => this.hud.banner('Port Calloway', 'Thanks for playing. The city is yours.', 6, 'good'), 4500);
+    // the morning paper
+    for (const id of this.newsQueue.splice(0)) this.storyUI?.paper(id);
+    if (m.id === 'hightide') {
+      setTimeout(() => this.hud.banner('Port Calloway', 'Thanks for playing. The city is yours.', 6, 'good'), 9000);
     }
+  }
+
+  // A headline from the story: kept for the paper, and read out on Calloway FM.
+  addNews(id) {
+    const d = this.director;
+    const key = id === 'ending' ? `ending_${d.flags.end ?? 'arrest'}` : id;
+    d.news.push(key);
+    this.newsQueue.push(key);
+    if (HEADLINES[key]) this.bulletins.push(key);
+  }
+
+  paperStats() {
+    return { wanted: this.record.wanted, holdups: this.record.holdups, stunts: this.stunts.size, stunt: this.record.stunt, fares: this.taxi.trips };
+  }
+
+  latestNews() { return latest(this.director.news); }
+
+  // Fires the story leaves burning before a job starts (the garage, the night it was torched).
+  ambientFires() {
+    if (this.missions.active) { this.ambientKey = null; return; }
+    const want = this.missions.available().flatMap((m) => m.ambient?.fire || []);
+    const key = want.join('|');
+    if (key === this.ambientKey) return;
+    this.ambientKey = key;
+    const d = this.director;
+    d.fires = [];
+    for (const [x, z, r] of want) d.fire(x, z, r);
   }
 
   emitEffects(dt) {
@@ -679,6 +746,9 @@ export class Game {
   prompt() {
     const w = this.world, p = w.player;
     if (p.vehicle || p.down || this.respawn > 0) return null;
+    const d = this.director;
+    if (d.cinema || d.fade) return null;
+    if (d.clueNear(p.x, p.z)) return `<kbd>${this.device === 'gamepad' ? 'Y' : this.device === 'touch' ? 'Car' : 'F'}</kbd> take a closer look`;
     const v = w.nearestEnterable();
     if (v) return v.driver ? `<kbd>F</kbd> pull the driver out of the ${v.m.name}` : `<kbd>F</kbd> get in the ${v.m.name}`;
     const s = w.city.shops.find((q) => Math.abs(q.x - p.x) < 5 && Math.abs(q.z - p.z) < 5);
@@ -804,10 +874,14 @@ export class Game {
   render(dt, c) {
     const w = this.world, p = w.player;
     this.handleEvents();
-    if (c) {
+    const d = this.director;
+    if (c && d.shot) this.rig.cinematic(dt, d.shot, d.shotK);
+    else if (c) {
       if (c.camera) this.rig.mode = (this.rig.mode + 1) % 3;
       this.rig.update(dt, p, c);
     }
+    this.storyView.update(d, this.effects, w.time);
+    this.storyUI?.frame(this.device === 'touch');
     const wx = this.weather, sky = this.sky;
     Object.assign(sky, { cloud: wx.cloud, rain: wx.rain, fog: wx.fog, wind: wx.wind, flash: wx.flash, time: w.time, strikes: wx.strikes });
     const env = this.gfx.setTime(w.tod, p, sky);
@@ -828,7 +902,7 @@ export class Game {
     const ground = (x, z) => heightAt(w.city, x, z);
     const marks = [...this.jobs.marks, ...this.taxi.marks()].map((m) => (m.vehicle ? { ...m, y: m.y ?? 0 } : m));
     this.markers.set(marks, w.time, ground);
-    const beacons = this.missions.active ? [] : this.missions.available().filter((m) => m.giver).map((m) => ({ ...this.jobs.point(m.start), letter: m.giver[0] }));
+    const beacons = this.missions.active ? [] : this.missions.available().filter((m) => m.giver).map((m) => ({ ...this.jobs.point(m.start), letter: m.letter ?? m.giver[0] }));
     this.markers.setBeacons(beacons, w.time, ground);
     this.markers.setShops(w.city.shops, w.time, ground, p, (s) => this.shopClosed(s));
     this.pickupView?.update(w.pickups, w.time, p);
@@ -838,7 +912,7 @@ export class Game {
       const W = WEAPONS[p.weapon], a = p.arms[p.weapon];
       const showWeapon = p.health > 0 && (!p.vehicle || (W.driveBy && a));
       this.hud.update(dt, w, {
-        prompt: this.prompt(), heat: this.police.level, heatSeen: this.police.seen, blips: this.blips(), yaw: this.rig.yaw,
+        cinema: d.cinema || !!d.fade, prompt: this.prompt(), heat: this.police.level, heatSeen: this.police.seen, blips: this.blips(), yaw: this.rig.yaw,
         timer: this.timer, radio: this.audio.stationName(), radioShow: this.audio.showName > 0 && !!p.vehicle,
         weapon: showWeapon ? {
           id: W.id, name: W.name, melee: !!W.melee, thrown: !!W.thrown, mag: a?.mag ?? 0, ammo: a?.ammo ?? 0, size: W.mag,

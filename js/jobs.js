@@ -33,7 +33,7 @@ export class JobContext {
   reward(cash) { this.world.player.cash += cash; this.g.audio?.cash(); }
   completed(m) { this.g.onMissionDone(m); }
   notice(t) { this.g.hud.notice(t, 2.5); }
-  news(id) { this.g.director.news.push(id); }
+  news(id) { this.g.addNews(id); }
 
   // Hand the player a gun (and draw it).
   give(weapon, rounds, armour) {
