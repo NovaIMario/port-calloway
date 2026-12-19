@@ -15,6 +15,7 @@ import { Hud } from './hud.js';
 import { Game } from './game.js';
 import { ShopUI } from './shopui.js';
 import { lookOf } from './shops.js';
+import { CAST } from './cast.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -30,7 +31,7 @@ async function boot() {
   const rig = new CameraRig(gfx.camera, world.grid);
   const hud = new Hud(city);
   const crowd = new CrowdRenderer(gfx.scene, 110);
-  const playerView = new PlayerView(gfx.scene, { skin: 0xc68a5e, hair: 0x1c1512, ...lookOf('harbour') });
+  const playerView = new PlayerView(gfx.scene, { ...CAST.ash, ...lookOf('harbour') });
   const views = new Map();
   const game = new Game({ world, hud, rig, gfx, props, meshes, input });
   const shopUI = new ShopUI(game);
@@ -124,8 +125,8 @@ async function boot() {
     game.render(dt, live ? c : null);
     input.endFrame();
     for (const [v, view] of views) updateVehicleMesh(view, v, world.time);
-    playerView.update(world.player);
-    crowd.update(world.peds, world.weather?.rain ?? 0);
+    playerView.update(world.player, world.time);
+    crowd.update(world.peds, world.weather?.rain ?? 0, world.time);
     gfx.renderer.render(gfx.scene, gfx.camera);
   }
   requestAnimationFrame(frame);

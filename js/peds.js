@@ -53,6 +53,8 @@ export function makePerson(r, x, z, y, extra = {}) {
   // sequence everything else is drawn from stays as it was)
   const k = (p.phase * 7.31) % 1;
   p.umbrella = k < 0.45 ? UMBRELLAS[Math.floor(k * 40) % UMBRELLAS.length] : 0;
+  // what the renderer picks the rest of their look from (body, hair, clothes): see docs/CHARACTERS.md
+  p.seed ??= (p.phase * 13.37) % 1;
   return p;
 }
 

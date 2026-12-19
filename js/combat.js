@@ -280,7 +280,7 @@ export class Combat {
   reload() {
     const p = this.world.player, W = WEAPONS[p.weapon], a = p.arms[p.weapon];
     if (W.melee || !a || p.reloadT > 0 || a.mag >= W.mag || a.ammo <= 0) return false;
-    p.reloadT = W.reload;
+    p.reloadT = p.reloadDur = W.reload;
     this.world.emit({ type: 'reload', id: W.id });
     return true;
   }
