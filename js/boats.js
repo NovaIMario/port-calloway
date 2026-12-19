@@ -194,9 +194,15 @@ export class Harbour {
   drive(v, dt) {
     const ai = v.ai, w = this.world;
     if (v.wrecked || v.health <= 0 || v.sinking) { v.ai = null; v.driver = null; return; }
-    const pts = ROUTES[ai.route].pts;
+    // a story boat runs its own route once, and pulls up at the end of it
+    if (ai.arrived) { v.input.throttle = 0; v.input.brake = v.speed > 0.5 ? 0.6 : 0; v.input.steer = 0; return; }
+    const pts = ai.pts ?? ROUTES[ai.route].pts;
     let [tx, tz] = pts[ai.i];
-    if (Math.hypot(tx - v.x, tz - v.z) < 22) { ai.i = (ai.i + 1) % pts.length; [tx, tz] = pts[ai.i]; }
+    const last = ai.once && ai.i === pts.length - 1;
+    if (Math.hypot(tx - v.x, tz - v.z) < (last ? 7 : 22)) {
+      if (last) { ai.arrived = true; return; }
+      ai.i = (ai.i + 1) % pts.length; [tx, tz] = pts[ai.i];
+    }
     const err = wrapAngle(Math.atan2(tx - v.x, tz - v.z) - v.h);
     if (ai.reverse > 0) {
       ai.reverse -= dt;

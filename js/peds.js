@@ -82,7 +82,7 @@ export class Peds {
   // Something scary happened at (x, z): people within `radius` run away from it.
   scare(x, z, radius = 25, from = null) {
     for (const p of this.world.peds) {
-      if (p.down || p.cop || p.dead || p.state === 'flee' || p.fare) continue;
+      if (p.down || p.cop || p.dead || p.state === 'flee' || p.fare || p.actor || p.gang) continue;
       const d = Math.hypot(p.x - x, p.z - z);
       if (d < radius) this.flee(p, x, z, 3 + this.r() * 3);
     }
@@ -98,7 +98,7 @@ export class Peds {
 
   // Someone was hurt but is still standing: most run, a few punched people swing back.
   onHurt(p, by, weapon) {
-    if (p.dead || p.cop || p.state === 'fight') return;
+    if (p.dead || p.cop || p.actor || p.gang || p.state === 'fight') return;
     if (by === this.world.player && weapon === 'fist' && this.r() < 0.35) {
       p.state = 'fight'; p.fightT = 10; p.swingT = 0.5; p.armsUp = false;
       return;
@@ -147,7 +147,7 @@ export class Peds {
       p.swing = 0;
       return;
     }
-    if (p.cop || p.dead) return; // the police move their own officers
+    if (p.cop || p.dead || p.actor || p.gang) return; // the police and the story move their own people
     let tx, tz, speed;
     if (p.state === 'hail') {
       // waiting at the kerb for a taxi, arms up
@@ -260,7 +260,8 @@ export class Peds {
     const w = this.world, pl = w.player;
     const far = (p) => Math.hypot(p.x - pl.x, p.z - pl.z);
     // someone waiting for your taxi stays put, and so does anyone on the phone to the police
-    w.peds = w.peds.filter((p) => p.fare || p.phone || far(p) < 135);
+    // and the story's people stay until the story is done with them
+    w.peds = w.peds.filter((p) => p.fare || p.phone || p.actor || (p.gang && !p.dead) || far(p) < 135);
     // a lot of bodies about: tidy away the ones furthest off
     const dead = w.peds.filter((p) => p.dead);
     if (dead.length > MAX_BODIES) {
@@ -268,7 +269,7 @@ export class Peds {
       const gone = new Set(dead.slice(0, dead.length - MAX_BODIES));
       w.peds = w.peds.filter((p) => !gone.has(p));
     }
-    let alive = w.peds.filter((p) => !p.dead && !p.cop).length;
+    let alive = w.peds.filter((p) => !p.dead && !p.cop && !p.actor && !p.gang).length;
     const target = Math.round(this.target * (1 - 0.35 * (this.rain || 0))); // the rain thins the crowds
     if (alive >= target) return;
     const cf = forwardOf(w.cameraYaw ?? pl.h);

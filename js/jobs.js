@@ -2,6 +2,8 @@
 // tailing a car, markers and messages. Kept apart from game.js so the story logic stays small.
 import { forwardOf, rightOf, clamp } from './util.js';
 import { followPath } from './traffic.js';
+import { floorAt } from './aircraft.js';
+import { heightAt } from './citygen.js';
 
 export class JobContext {
   constructor(game) {
@@ -12,6 +14,7 @@ export class JobContext {
   }
 
   get world() { return this.g.world; }
+  get director() { return this.g.director; }
   player() { return this.world.player; }
   point(id, road = false) {
     if (typeof id === 'object') return id;
@@ -29,6 +32,50 @@ export class JobContext {
   checkpoint() { this.g.audio?.blip(); }
   reward(cash) { this.world.player.cash += cash; this.g.audio?.cash(); }
   completed(m) { this.g.onMissionDone(m); }
+  notice(t) { this.g.hud.notice(t, 2.5); }
+  news(id) { this.g.director.news.push(id); }
+
+  // Hand the player a gun (and draw it).
+  give(weapon, rounds, armour) {
+    const c = this.g.combat;
+    if (weapon) { c.give(weapon, rounds); c.select(weapon); }
+    if (armour) this.world.player.armour = Math.max(this.world.player.armour, armour);
+  }
+
+  // Put the player somewhere else (the screen is black while it happens): out of any vehicle,
+  // or at the wheel of one, on the ground or on a roof.
+  place(x, z, h, vehicle = null) {
+    const w = this.world, p = w.player;
+    if (p.vehicle) w.exitVehicle();
+    if (vehicle) { vehicle.x = x; vehicle.z = z; vehicle.h = h; vehicle.vx = vehicle.vz = 0; p.vehicle = vehicle; p.hidden = true; }
+    const y = floorAt(w.city, w.grid, x, z) ?? heightAt(w.city, x, z) ?? 0;
+    Object.assign(p, { x, z, h, y, vx: 0, vz: 0, vy: 0, down: 0, chute: 0 });
+    this.g.rig.yaw = h;
+    this.g.rig.snap();
+    this.g.police.clear();
+  }
+
+  setTime(hour, weather) {
+    if (hour != null) this.world.tod = hour;
+    if (weather) this.g.weather.set(weather, true);
+  }
+
+  // Someone driving (or sailing) off along a route, flat out, through red lights.
+  startGetaway(v, points, cruise, wait = 0.3) {
+    v.driver = 'npc';
+    if (v.m.boat) { v.ai = { kind: 'boat', pts: points, i: 0, cruise, once: true, stuck: 0, reverse: 0 }; return; }
+    const T = this.g.traffic;
+    const lanes = T.routeThrough(v.x, v.z, v.h, points);
+    v.ai = { kind: 'scripted', pts: [{ x: v.x, z: v.z }, ...T.pathFromLanes(lanes)], i: 1, cruise, flee: true, wait };
+  }
+
+  // A getaway that has run out of route: got away (or, for some, got where it was going).
+  getawayDone(v) {
+    const ai = v.ai;
+    if (!ai) return false;
+    if (ai.kind === 'boat') return !!ai.arrived;
+    return ai.kind === 'scripted' && ai.i >= ai.pts.length - 1;
+  }
 
   namedVehicle(key) { return key === 'starter' ? this.g.starter : null; }
 
@@ -124,7 +171,7 @@ export class JobContext {
         const behind = this.racePlace(this.g.missions.active?.state.k ?? 0, p.x, p.z) === 1;
         ai.cruise = clamp((ai.baseCruise ??= ai.cruise) * (behind ? 1 + Math.min(0.12, d / 1500) : 1 - Math.min(0.15, d / 1500)), 20, 60);
       }
-      const ok = followPath(w, v, ai, dt, ai.race ? { ignoreLights: true, turnScale: 1.7, maxThrottle: 1, decel: 7, overtake: true } : {});
+      const ok = followPath(w, v, ai, dt, ai.race || ai.flee ? { ignoreLights: true, turnScale: 1.7, maxThrottle: 1, decel: 7, overtake: true } : {});
       if (!ok) { v.input.throttle = 0; v.input.brake = 1; }
     }
   }

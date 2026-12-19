@@ -82,6 +82,13 @@ export const CAST = {
     top: 'jacket', shirt: 0x2b2f36, inner: 0xb83a3a, sleeves: true, tie: 0, accent: 0xb83a3a,
     bottom: 'trousers', trousers: 0x1c1c1c, shoes: 0x2b2f36,
   },
+  // Kemp: Halloran's fixer and driver. Shaved head, black leather, never in a hurry.
+  kemp: {
+    name: 'Kemp', build: 0.65, height: 1.02, age: 0.4,
+    skin: 0xe8b996, hair: 0x3b2a1a, hairStyle: 'bald', beard: 1, glasses: 0, hat: null,
+    top: 'jacket', shirt: 0x15171c, inner: 0x6b6b6b, sleeves: true, tie: 0, accent: 0x15171c,
+    bottom: 'trousers', trousers: 0x23262e, shoes: 0x111111,
+  },
 };
 
 // Halloran's men: work jackets, caps and beanies, picked per man from his number.
@@ -96,4 +103,9 @@ export function crewLook(k) {
     hat: at(CREW_HATS, 3), hatColor: at(CREW_COLOURS, 4), beard: (k % 3) === 0 ? 1 : 0,
     bottom: 'trousers', trousers: 0x1c1c1c, gang: true,
   };
+}
+
+// Halloran's men in borrowed police uniforms (the convoy in Chain of Custody).
+export function fakeCopLook() {
+  return { shirt: 0x1d3a5c, trousers: 0x162236, hair: 0x101826, sleeves: true, top: 'jacket', inner: 0xdde3ea, hat: 'police', hatColor: 0x162236, gang: true };
 }

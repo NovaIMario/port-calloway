@@ -1,0 +1,275 @@
+// The main story. Ash comes home to Port Calloway to help Auntie Bea keep her garage out of
+// Halloran's hands, and finds out how far his hands reach. Lines are [who, text, shot?]: who is
+// a cast id from js/cast.js ('bea', 'mo', ...) or 'ash'. The step types are in js/missions.js.
+
+// Race and errand routes, as road points (x, z). All of them are on carriageways.
+export const ROAD_TEST = [[-400, 3], [-197, 100], [-3, 200], [100, 397], [3, 300], [-200, 203], [-297, 100], [-350, 103]];
+export const GRAND_PRIX = [[100, -497], [297, -300], [403, -100], [497, 100], [300, 197], [103, 300], [-100, 297], [-197, 0], [0, -197], [100, -497]];
+// Kemp's way out of Old Town when he runs (twice round, in case you are slow to catch on)
+export const KEMP_RUN = [[-197, 100], [-3, 200], [100, 397], [3, 300], [-200, 203], [-297, 100], [-197, 100], [-3, 200], [100, 397], [3, 300]];
+// The convoy taking the ledger out of town: north through Downtown and Midtown, then east
+export const CONVOY = [[0, -197], [100, -497], [297, -300], [403, -100], [497, 100], [300, 197]];
+
+const GARAGE_FRONT = { x: -354, z: 118 };
+
+export const MAIN = [
+  {
+    id: 'homecoming', title: 'Homecoming', giver: null, start: 'ferry', reward: 250,
+    intro: [['bea', "Ash! You made it. I left the old Corso by the pier for you, keys are in it."], ['bea', 'Come straight to the shop in Old Town. We need to talk.']],
+    steps: [
+      // the night watchman on the ferry quay, who has been here longer than anyone
+      { type: 'cast', actors: [{ id: 'silas', at: [-12, 534], face: 'player' }] },
+      { type: 'say', lines: [['silas', "Evening. You'll be Bea's lad. Last ferry I saw come in here was in seventy-one."]] },
+      { type: 'useVehicle', key: 'starter', text: 'Get in the teal Corso by the pier.' },
+      { type: 'goto', at: 'garage', radius: 6, inVehicle: true, text: "Drive to Bea's Body & Paint in Old Town." },
+      { type: 'say', lines: [['bea', "Look at you. Taller, worse haircut."], ['bea', 'Here is the trouble: I borrowed twenty grand from Halloran to keep this place open.'], ['bea', "He owns the docks, half the police, and now he wants the garage. I need money, fast."], ['ash', "Then let's make some."]] },
+    ],
+  },
+  {
+    id: 'roadtest', title: 'Road Test', giver: 'Bea', start: 'garage', reward: 600, needs: ['homecoming'],
+    intro: [['bea', "A customer's Vireo GT needs a road test before I hand it back."], ['bea', 'Hit every checkpoint and bring it back in one piece. One piece, Ash.']],
+    steps: [
+      { type: 'spawn', key: 'vireo', model: 'vireo', at: { x: -335, z: 118, h: Math.PI }, color: 0xd23c2c },
+      { type: 'useVehicle', key: 'vireo', text: 'Get in the red Vireo GT.' },
+      { type: 'checkpoints', points: ROAD_TEST, time: 150, vehicle: 'vireo', maxDamage: 45, text: 'Road test: drive through the checkpoints.' },
+      { type: 'goto', at: 'garage', radius: 6, inVehicle: 'vireo', text: 'Bring the Vireo back to the garage.' },
+      { type: 'say', lines: [['bea', 'Not a scratch. Well, not many. The owner paid in cash.']] },
+    ],
+  },
+  {
+    id: 'spareparts', title: 'Spare Parts', giver: 'Bea', start: 'garage', reward: 900, needs: ['roadtest'],
+    intro: [['bea', "Mrs Lindqvist up in Hillside has owed me for a gearbox since spring."], ['bea', "Her Ranger is sitting in her drive. Bring it here and we're even. Mind the alarm."]],
+    steps: [
+      { type: 'spawn', key: 'ranger', model: 'ranger', at: { poi: 'mansion' }, color: 0x2f5d50 },
+      { type: 'useVehicle', key: 'ranger', text: "Take Mrs Lindqvist's green Ranger from her drive in Hillside." },
+      { type: 'heat', level: 1, say: ['bea', "That'll be the alarm. Lose the police before you come back here."] },
+      { type: 'loseHeat', text: 'Lose the police.' },
+      { type: 'goto', at: 'garage', radius: 6, inVehicle: 'ranger', noHeat: true, text: 'Drive the Ranger to the garage.' },
+      { type: 'say', lines: [['bea', "Lovely. Leave it there, I'll have it in pieces by tea time."]] },
+    ],
+  },
+  {
+    id: 'delivery', title: 'Special Delivery', giver: 'Mo', start: 'garage', reward: 1500, needs: ['spareparts'],
+    intro: [['mo', "Ash, right? I'm Mo. Bea's apprentice. Also her driver. Also her accountant."], ['mo', "Halloran's warehouse needs a van run to the Hotel Marisol. Pays well. Don't ask what's in it."]],
+    steps: [
+      { type: 'goto', at: 'warehouse', radius: 7, text: 'Go to Halloran & Sons at the docks.' },
+      { type: 'spawn', key: 'van', model: 'haulmark', at: { x: -155, z: 403, h: Math.PI / 2 }, color: 0x6b5a3e },
+      { type: 'useVehicle', key: 'van', text: 'Get in the brown Haulmark van.' },
+      { type: 'timer', seconds: 170 },
+      { type: 'goto', at: { x: 300, z: 300 }, radius: 14, inVehicle: 'van', text: 'Deliver the van to the Hotel Marisol on the Strand.', silent: true },
+      { type: 'heat', level: 2, say: ['mo', 'Someone tipped off the police. Keep going, the hotel is close!'] },
+      { type: 'goto', at: 'hotel', radius: 7, inVehicle: 'van', text: 'Deliver the van to the Hotel Marisol.' },
+      { type: 'stopTimer' },
+      { type: 'leaveVehicle', text: 'Get out of the van.' },
+      { type: 'loseHeat', text: 'Lose the police.' },
+      { type: 'say', lines: [['mo', 'Someone at the docks talks too much. I have a feeling it was a test.']] },
+    ],
+  },
+  {
+    id: 'grandprix', title: 'Grand Prix', giver: 'Mo', start: 'garage', reward: 2000, needs: ['delivery'],
+    intro: [['mo', "Street race tonight, Midtown to the Strand and back. Entry's free, the prize isn't."], ['mo', "Take the Vireo. And Ash? Win."]],
+    steps: [
+      { type: 'spawn', key: 'car', model: 'vireo', at: { x: 85, z: -497, h: Math.PI / 2 }, color: 0x1f4e8c },
+      { type: 'goto', at: { x: 85, z: -497 }, radius: 8, text: 'Get to the start line in Midtown.' },
+      { type: 'useVehicle', key: 'car', text: 'Get in the blue Vireo.' },
+      { type: 'race', vehicle: 'car', points: GRAND_PRIX, racers: 3, text: 'Win the race!' },
+      { type: 'say', lines: [['mo', 'First place! I may have bet on you. I may have bet the rent.']] },
+    ],
+  },
+  {
+    id: 'tail', title: 'Follow the Money', giver: 'Bea', start: 'garage', reward: 1200, needs: ['grandprix'],
+    intro: [['bea', "Halloran keeps his books somewhere outside the docks. If we find them, we find leverage."], ['bea', "He leaves the warehouse every night. Follow him. Not too close."]],
+    steps: [
+      { type: 'goto', at: { x: -60, z: 395 }, radius: 10, text: 'Go to the docks and wait for Halloran.' },
+      { type: 'spawn', key: 'hal', model: 'meridian', at: { x: -155, z: 397, h: Math.PI / 2 }, color: 0x15171c, driver: 'npc' },
+      { type: 'follow', key: 'hal', to: 'lighthouse', near: 14, far: 140, text: "Follow Halloran's black Meridian. Don't get too close." },
+      { type: 'say', lines: [['ash', 'The lighthouse at Gull Point. And an armoured truck parked out front.'], ['bea', "That truck never leaves his sight. That's where the books are."]] },
+    ],
+  },
+  {
+    // Halloran's collectors come to the garage, and Bea won't pay.
+    id: 'collections', title: 'Collections', giver: 'Bea', start: 'garage', reward: 1800, needs: ['tail'], protect: ['bea'],
+    intro: [['bea', "Halloran's sent word. His collectors come round tonight for the first payment."], ['bea', "I'm not paying, Ash. And I'm not leaving."]],
+    steps: [
+      { type: 'time', hour: 21.2, caption: 'That evening' },
+      { type: 'cast', actors: [{ id: 'bea', at: [GARAGE_FRONT.x, GARAGE_FRONT.z + 1.5], face: 'player', pose: 'crossed', health: 400 }] },
+      { type: 'goto', at: [GARAGE_FRONT.x + 2, GARAGE_FRONT.z - 3], radius: 3, onFoot: true, text: 'Wait with Bea in front of the garage.' },
+      { type: 'scene', lines: [['bea', "Mo's not answering his phone. Typical."], ['bea', "Here's the plan. There isn't one. You stand there looking dangerous."], ['ash', 'I can do that.']] },
+      { type: 'spawn', key: 'van', model: 'haulmark', at: { x: -318, z: 101, h: -Math.PI / 2 }, color: 0x2b2f36 },
+      { type: 'gunmen', group: 'a', spots: [[-324, 107], [-320, 110], [-328, 111]], weapon: ['pistol', 'smg', 'pistol'], h: -Math.PI / 2 },
+      { type: 'cast', actors: [{ id: 'kemp', at: [-336, 110], face: 'bea' }] },
+      { type: 'scene', lines: [['kemp', "Evening, Beatrice. Mr Halloran sends his regards. And his invoice."], ['bea', "Tell Mr Halloran he knows where he can put his invoice."], ['kemp', 'Wrong answer.', 'close']] },
+      { type: 'walk', actor: 'kemp', to: [-300, 96], run: true },
+      { type: 'alert', group: 'a' },
+      { type: 'fight', group: 'a', text: "Fight off Halloran's men" },
+      { type: 'dismiss', actors: ['kemp'] },
+      { type: 'say', lines: [['bea', 'More of them, from the west!']] },
+      { type: 'gunmen', group: 'b', spots: [[-396, 104], [-399, 99], [-392, 96], [-402, 108]], weapon: ['smg', 'pistol', 'shotgun', 'pistol'], alert: true, target: 'bea' },
+      { type: 'fight', group: 'b', text: 'Keep them away from Bea' },
+      { type: 'scene', lines: [['bea', "That's my good wall, that is. Full of holes."], ['bea', "They'll come back with more, Ash. Halloran doesn't stop."], ['ash', 'Neither do I.']] },
+    ],
+  },
+  {
+    id: 'lastorders', title: 'Last Orders', giver: 'Bea', start: 'garage', reward: 5000, needs: ['collections'],
+    intro: [['bea', "I called Detective Ruiz. She's the one cop Halloran never managed to buy."], ['bea', 'Bring that truck to Police HQ with his ledger inside and this is over.']],
+    steps: [
+      { type: 'spawn', key: 'truck', model: 'armored', at: { x: 530, z: -500, h: -Math.PI / 2 }, color: 0x3f4a3a },
+      { type: 'goto', at: { x: 530, z: -500 }, radius: 14, text: 'Go to the lighthouse at Gull Point.' },
+      { type: 'useVehicle', key: 'truck', text: "Take Halloran's armoured truck." },
+      { type: 'heat', level: 3, say: ['halloran', "That's my truck. Every cop in my pocket is coming for you."] },
+      { type: 'goto', at: 'police', radius: 9, inVehicle: 'truck', text: 'Drive the truck to Police HQ downtown.', clearsHeat: true },
+      { type: 'leaveVehicle', text: 'Get out of the truck.' },
+      { type: 'cast', actors: [{ id: 'ruiz', at: [-66, -12], face: 'player' }, { id: 'dace', at: [-80, -20], face: 'ruiz' }] },
+      { type: 'scene', lines: [
+        ['ruiz', "Halloran's ledger. Every bribe, every name. This is going to be a long week."],
+        ['dace', "Detective. I'll take that."],
+        ['ruiz', 'Captain Dace. This is my case.'],
+        ['dace', "It's evidence now. Signed for, sealed, and off to the county store tonight. That's procedure."],
+        ['dace', 'And you, whoever you are. Go home before I remember your face.', 'close'],
+      ] },
+      { type: 'walk', actor: 'dace', to: [-69, -28] },
+      { type: 'scene', lines: [['ruiz', "Dace has been on Halloran's payroll for ten years. I can't prove it. Yet."], ['ruiz', "Go home, Ash. I'll call you."]] },
+      { type: 'news', id: 'ledger' },
+      { type: 'say', lines: [['bea', "Dace took it? Then it's not over. Come home, love. I'm making dinner anyway."]] },
+    ],
+  },
+  {
+    // The ledger is moved out of town under escort: two cars of Halloran's men in uniforms.
+    id: 'custody', title: 'Chain of Custody', giver: 'Det. Ruiz', letter: 'R', start: { x: -60, z: -14 }, reward: 3000, needs: ['lastorders'],
+    intro: [['ruiz', "Dace is moving the ledger to the county evidence store tonight. A van and an escort car."], ['ruiz', "Those aren't police in that convoy, Ash. They're Halloran's men in borrowed uniforms. Stop the van and get me that ledger."]],
+    steps: [
+      { type: 'time', hour: 22.5, caption: 'That night' },
+      { type: 'goto', at: [-197, -70], radius: 14, text: 'Get to the avenue west of Downtown and wait for the convoy.' },
+      { type: 'spawn', key: 'van', model: 'haulmark', at: { x: -197, z: 30, h: Math.PI }, color: 0xdde3ea, target: true },
+      { type: 'spawn', key: 'escort', model: 'interceptor', at: { x: -197, z: 44, h: Math.PI }, color: 0x1d3a5c, target: true },
+      { type: 'say', lines: [['ruiz', "Here they come. White van, one car behind. Stop the van!"]] },
+      { type: 'getaway', key: 'van', escort: 'escort', route: CONVOY, cruise: 20, crew: 2, group: 'convoy', look: 'police', far: 260, text: 'Stop the white police van.' },
+      { type: 'fight', group: 'convoy', text: "Deal with Halloran's men" },
+      { type: 'examine', clues: [{ id: 'emptybox', at: { vehicle: 'van', back: true }, text: "An evidence box, seal broken. Empty. Somebody got to it before the van ever left." }], text: 'Look in the back of the van.' },
+      { type: 'scene', lines: [
+        ['halloran', 'Looking for something?', 'phone'],
+        ['halloran', "The ledger never left my sight, Ash. That's your name, isn't it? Bea talks about you all the time.", 'phone'],
+        ['halloran', 'Give her my best. While she still has a garage to give it in.', 'phone'],
+        ['ash', 'Come and say that to my face.'],
+        ['halloran', 'Soon.', 'phone'],
+      ] },
+      { type: 'news', id: 'convoy' },
+      { type: 'heat', level: 2, say: ['ruiz', 'Real police on their way. Get out of there!'] },
+      { type: 'loseHeat', text: 'Lose the police.' },
+      { type: 'say', lines: [['ruiz', "Empty? Dace swapped it before it left the station. I'll find out where it went."]] },
+    ],
+  },
+  {
+    // Bea's garage is on fire and Bea is gone. Mo knows why.
+    id: 'burnt', title: 'Burnt Paint', giver: 'Mo', start: 'garage', reward: 2000, needs: ['custody'],
+    ambient: { fire: [[-362, 124, 4], [-347, 126, 4], [-354, 130, 5]] },
+    intro: [['mo', "Ash! They took Bea!"]],
+    steps: [
+      { type: 'cast', actors: [{ id: 'mo', at: [GARAGE_FRONT.x + 3, GARAGE_FRONT.z - 2], face: 'player', pose: 'kneel', health: 300 }] },
+      { type: 'scene', lines: [
+        ['mo', "They came twenty minutes ago. Four of them. Kemp was with them."],
+        ['mo', "They dragged her into a black Meridian and torched the place."],
+        ['ash', 'How did they know she was on her own tonight?'],
+        ['mo', '...', 'close'],
+        ['mo', 'Because I told them.', 'close'],
+        ['mo', "I owe Halloran money. Cards. I've been telling his people things since spring. The van job. The race. I never thought they'd hurt her, Ash."],
+      ] },
+      { type: 'choice', id: 'mo', prompt: 'Mo sold Bea out to pay his debts. What do you do?', options: [
+        { id: 'forgive', label: 'Forgive him. You need him.', lines: [['ash', "Get up. You're going to help me fix this."], ['mo', 'Anything. I swear.']] },
+        { id: 'cut', label: 'Cut him loose.', lines: [['ash', "You're done, Mo. Stay out of my way."], ['mo', 'Ash, please...'], ['ash', 'Go.']] },
+      ] },
+      { type: 'walk', actor: 'mo', to: [-420, 112], when: { mo: 'cut' } },
+      { type: 'say', when: { mo: 'forgive' }, lines: [['mo', "Kemp's still about. Red Vireo, I saw it on the high street just now. Go!"]] },
+      { type: 'say', when: { mo: 'cut' }, lines: [['ruiz', "Ash, it's Ruiz. A red Vireo left the fire in a hurry. Kemp's car. Stop him and make him talk."]] },
+      { type: 'spawn', key: 'kemp', model: 'vireo', at: { x: -297, z: 100, h: Math.PI / 2 }, color: 0xb31f24, target: true },
+      { type: 'getaway', key: 'kemp', route: KEMP_RUN, cruise: 30, crew: 0, far: 240, stopAt: 45, text: "Stop Kemp's red Vireo." },
+      { type: 'cast', actors: [{ id: 'kemp', at: { vehicle: 'kemp', side: true } }] },
+      { type: 'runner', actor: 'kemp', route: [[-150, 150], [-120, 190]], speed: 5.8, text: 'Catch Kemp.', far: 70 },
+      { type: 'scene', lines: [
+        ['kemp', "All right! All right! I'm just the driver!"],
+        ['ash', 'Where is she?'],
+        ['kemp', "The lighthouse. Gull Point. She's fine. For now."],
+        ['kemp', "He wants a swap. The deeds to the garage, and whatever photos your detective friend took of his ledger. He'll call you. He likes to talk."],
+      ] },
+      { type: 'walk', actor: 'kemp', to: [-60, 260], run: true },
+      { type: 'news', id: 'fire' },
+    ],
+  },
+  {
+    // The swap on the quay at midnight. There was never going to be a swap.
+    id: 'overwatch', title: 'Overwatch', giver: 'Det. Ruiz', letter: 'R', start: { x: -52, z: 398 }, reward: 2500, needs: ['burnt'],
+    intro: [['halloran', 'Midnight, on the quay behind my warehouse. Bring the deeds and the photographs.'], ['ruiz', "He'll be waiting for you, so you won't be there. You'll be on the roof of the cold store, with a rifle."]],
+    steps: [
+      { type: 'time', hour: 23.9, caption: 'Midnight' },
+      { type: 'give', weapon: 'sniper', rounds: 20 },
+      { type: 'place', at: [-61, 438], h: 0, caption: 'The roof of the cold store' },
+      { type: 'cast', when: { mo: 'forgive' }, actors: [{ id: 'mo', at: [5, 471], face: 'player', health: 320 }] },
+      { type: 'cast', when: { mo: 'cut' }, actors: [{ id: 'ruiz', at: [5, 471], face: 'player', health: 320 }] },
+      { type: 'say', when: { mo: 'forgive' }, lines: [['mo', "I'm making the swap. I got her into this. You just keep me breathing."]] },
+      { type: 'say', when: { mo: 'cut' }, lines: [['ruiz', "I'm going in with the envelope. Keep me breathing, Ash."]] },
+      { type: 'walk', when: { mo: 'forgive' }, actor: 'mo', to: [-58, 474], wait: true, text: 'Watch Mo walk out onto the quay.' },
+      { type: 'walk', when: { mo: 'cut' }, actor: 'ruiz', to: [-58, 474], wait: true, text: 'Watch Ruiz walk out onto the quay.' },
+      { type: 'gunmen', when: { mo: 'forgive' }, group: 'w', spots: [[-150, 470], [-142, 486], [24, 474], [32, 486], [-96, 497], [-24, 498]], weapon: ['smg', 'pistol', 'pistol', 'smg', 'rifle', 'pistol'], alert: true, target: 'mo' },
+      { type: 'gunmen', when: { mo: 'cut' }, group: 'w', spots: [[-150, 470], [-142, 486], [24, 474], [32, 486], [-96, 497], [-24, 498]], weapon: ['smg', 'pistol', 'pistol', 'smg', 'rifle', 'pistol'], alert: true, target: 'ruiz' },
+      { type: 'say', when: { mo: 'forgive' }, lines: [['mo', "No Halloran. Just men with guns, both sides. Ash!"]] },
+      { type: 'say', when: { mo: 'cut' }, lines: [['ruiz', "It's a set-up! Both sides, Ash!"]] },
+      { type: 'fight', when: { mo: 'forgive' }, group: 'w', protect: 'mo', text: 'Cover Mo: take out the gunmen' },
+      { type: 'fight', when: { mo: 'cut' }, group: 'w', protect: 'ruiz', text: 'Cover Ruiz: take out the gunmen' },
+      { type: 'place', at: [-50, 470], h: Math.PI, caption: 'Down on the quay' },
+      { type: 'examine', clues: [{ id: 'phone', at: [-54, 482], text: "One of them dropped a phone. A message on the screen: 'Lighthouse ready. Bring the boat round at high tide.'" }], text: 'Search the quay.' },
+      { type: 'scene', when: { mo: 'forgive' }, lines: [['mo', 'The lighthouse. She is there. When is high tide?'], ['ash', 'Two in the morning. Tomorrow.'], ['mo', "Then we'd better find a boat."]] },
+      { type: 'scene', when: { mo: 'cut' }, lines: [['ruiz', "Gull Point. They'll be watching the road."], ['ash', 'Then I come by sea.'], ['ruiz', "I'll find you a boat. And Ash? Thank you."]] },
+    ],
+  },
+  {
+    // The finale: by boat to Gull Point in a storm, for Bea, and for Halloran.
+    id: 'hightide', title: 'High Tide', giver: 'Det. Ruiz', letter: 'R', start: { x: 560, z: -92 }, reward: 10000, needs: ['overwatch'], protect: ['bea'], doneTitle: 'The end',
+    intro: [['ruiz', "There's a Tarpon at the bottom of the slipway. Up the coast to Gull Point and you're behind them."], ['ruiz', "I'll be along by road with every officer I still trust. All four of them."]],
+    steps: [
+      { type: 'time', hour: 1.9, weather: 'storm', caption: 'High tide' },
+      { type: 'spawn', key: 'boat', model: 'tarpon', at: { x: 586, z: -96, h: Math.PI }, color: 0x2a8f8a, water: true },
+      { type: 'useVehicle', key: 'boat', text: 'Get in the Tarpon.' },
+      { type: 'goto', at: [582, -476], radius: 14, inVehicle: 'boat', text: 'Take the boat up the coast to Gull Point.' },
+      { type: 'leaveVehicle', text: 'Go ashore.' },
+      { type: 'cast', actors: [{ id: 'bea', at: [541, -530], pose: 'kneel', face: 'player', health: 500 }, { id: 'halloran', at: [528, -524], face: 'player', weapon: 'pistol', health: 2000 }] },
+      { type: 'spawn', key: 'heli', model: 'skylark', at: { x: 520, z: -536, h: 0 }, color: 0x15171c, target: true },
+      { type: 'gunmen', group: 'g1', spots: [[560, -498], [548, -505], [565, -520], [534, -505], [556, -536], [538, -538]], weapon: ['smg', 'shotgun', 'rifle', 'pistol', 'smg', 'rifle'] },
+      { type: 'say', lines: [['ash', 'Six of them. And Halloran, by the helicopter.']] },
+      { type: 'fight', group: 'g1', text: "Get to Bea: clear Halloran's men" },
+      { type: 'scene', lines: [
+        ['halloran', 'Ash! You came by sea. Clever.'],
+        ['halloran', "Keep the lighthouse. Keep the old woman. I'll keep the money. There's a lot more of it where I'm going."],
+        ['bea', "Don't let him go, Ash!"],
+      ] },
+      { type: 'walk', actor: 'halloran', to: [521, -531], run: true, wait: true },
+      { type: 'dismiss', actors: ['halloran'] },
+      { type: 'give', weapon: 'launcher', rounds: 4 },
+      { type: 'say', lines: [['ash', "Halloran's crates. A launcher. That'll do."]] },
+      { type: 'getaway', key: 'heli', to: [760, -860], alt: 38, far: 330, lost: 'Halloran got away.', text: "Bring down Halloran's helicopter!" },
+      { type: 'hold', seconds: 3 },
+      { type: 'place', at: [566, -536], h: Math.PI / 2, caption: 'The shore below Gull Point' },
+      { type: 'cast', actors: [{ id: 'halloran', at: [569, -538], pose: 'kneel', face: 'player', health: 2000 }, { id: 'bea', at: [558, -536], face: 'halloran', health: 500 }, { id: 'ruiz', at: [562, -533], face: 'halloran' }] },
+      { type: 'scene', lines: [
+        ['halloran', "You've no idea what you've done. Half this town is in my books."],
+        ['ruiz', "I know exactly. Dace kept your ledger for you, so I kept Dace. I wore a wire into the evidence store."],
+        ['ruiz', "He told me everything. To be fair, I asked nicely. He's in a cell. You're next."],
+        ['halloran', 'Ruiz. Ash. We can come to an arrangement.', 'close'],
+      ] },
+      { type: 'choice', id: 'end', prompt: 'Halloran is at your feet, and the tide is coming in.', options: [
+        { id: 'arrest', label: 'Let Ruiz arrest him.', lines: [['ash', "He's yours, Detective."], ['ruiz', 'Richard Halloran, you are under arrest. Anything you say will be written down. Slowly.'], ['halloran', 'This town will forget you, Ash.'], ['bea', "This town has a long memory, love. I should know. I've lived here sixty-four years."]] },
+        { id: 'tide', label: 'Leave him to the tide.', lines: [['ash', "The tide's coming in, Halloran. You should start swimming."], ['halloran', "You can't just leave me here!"], ['ruiz', "I didn't see anything. It's a very dark night."], ['bea', "Come on, love. Let's go home."]] },
+      ] },
+      { type: 'news', id: 'ending' },
+      { type: 'dismiss', actors: ['halloran', 'ruiz', 'bea'] },
+      { type: 'place', at: [GARAGE_FRONT.x + 2, GARAGE_FRONT.z - 4], h: 0, caption: 'A month later' },
+      { type: 'time', hour: 11, weather: 'clear', caption: '' },
+      { type: 'cast', actors: [{ id: 'bea', at: [GARAGE_FRONT.x - 1, GARAGE_FRONT.z + 1], face: 'player', health: 500 }] },
+      { type: 'cast', when: { mo: 'forgive' }, actors: [{ id: 'mo', at: [GARAGE_FRONT.x + 3, GARAGE_FRONT.z + 1.5], face: 'player', pose: 'hips' }] },
+      { type: 'scene', lines: [['bea', "Bea's Body & Paint. New roof, new sign, no loan. Paid for, and ours."], ['ash', 'Smells of paint.'], ['bea', 'Smells of home.']] },
+      { type: 'scene', when: { mo: 'forgive' }, lines: [['mo', "I've paid back every penny, Bea. And I don't gamble any more."], ['bea', "You don't gamble any more because I hid your cards, love."]] },
+      { type: 'scene', when: { mo: 'cut' }, lines: [['bea', 'Mo sent a postcard. He drives a delivery van on the coast now. Honest work.'], ['bea', "He asked after you. I said you'd come round. You will, won't you?"]] },
+      { type: 'scene', when: { end: 'arrest' }, lines: [['bea', "Halloran's trial starts in March. Ruiz says he'll be an old man when he gets out."]] },
+      { type: 'scene', when: { end: 'tide' }, lines: [['bea', "They never found Halloran. Ruiz says the sea keeps what it takes. I don't ask."]] },
+    ],
+  },
+];
