@@ -236,6 +236,7 @@ export class Hud {
     this.queue(this.notices, 'notice', (s) => s.text, dt);
     if (extra.timer != null) { $('timer').hidden = false; $('timer').textContent = fmtTime(extra.timer); $('timer').classList.toggle('low', extra.timer < 10); }
     else $('timer').hidden = true;
+    this.search = extra.search ?? null;
     this.drawMini(world, extra.blips || [], extra.yaw ?? p.h);
   }
 
@@ -260,6 +261,14 @@ export class Hud {
     g.rotate(Math.PI + yaw);
     g.scale(scale, scale);
     g.drawImage(this.map.canvas, this.map.x0 - p.x, this.map.z0 - p.z);
+    // where the police are searching for you (stay out of it and they lose you faster)
+    const s = this.search;
+    if (s) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.clock * 4);
+      g.beginPath(); g.arc(s.x - p.x, s.z - p.z, s.r, 0, Math.PI * 2);
+      g.fillStyle = `rgba(79, 140, 255, ${0.12 + pulse * 0.08})`; g.fill();
+      g.strokeStyle = 'rgba(79, 140, 255, 0.85)'; g.lineWidth = 2 / scale; g.setLineDash([6 / scale, 4 / scale]); g.stroke(); g.setLineDash([]);
+    }
     for (const b of blips) {
       const dx = b.x - p.x, dz = b.z - p.z;
       const max = (W / 2 - 10) / scale;

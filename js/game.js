@@ -18,6 +18,8 @@ import { JobContext } from './jobs.js';
 import { Director } from './director.js';
 import { StoryView } from './render/story.js';
 import { latest, HEADLINES } from './news.js';
+import { Chatter } from './chatter.js';
+import { Encounters } from './encounters.js';
 import { Taxi } from './taxi.js';
 import { Effects } from './render/effects.js';
 import { Markers } from './render/markers.js';
@@ -81,6 +83,8 @@ export class Game {
     this.ambientKey = null;
     this.record = { wanted: 0, holdups: 0, stunt: null };
     this.taxi = new Taxi(world, this.peds);
+    this.chatter = new Chatter(world, this.peds);
+    this.encounters = new Encounters(world, this.peds);
     this.taxiText = null; // the taxi line on screen, so it is only set when it changes
     this.taxiTold = false;
     this.effects = new Effects(gfx.scene);
@@ -286,6 +290,7 @@ export class Game {
       if (clue) { d.examine(clue); c = { ...c, enter: false }; }
     }
     w.update(dt, c, this.rig.yaw);
+    p.aimPitch = this.rig.aimPitch; // the arms follow where the camera points
     this.combat.update(dt, this.combatControls(c), this.rig.aimRay(c.device));
     this.intimidate();
     this.gunfireReport -= dt;
@@ -309,6 +314,20 @@ export class Game {
     if (!this.missions.active && this.respawn <= 0 && !this.taxi.busy && !this.failLatch) {
       const m = this.missions.startable(p.x, p.z);
       if (m) this.missions.start(m);
+    }
+    // talking to people, and trouble in the street
+    this.chatter.update(dt);
+    if ((c.greet || c.taunt) && !d.cinema && !d.fade) {
+      const said = this.chatter.talk(c.greet ? 'greet' : 'taunt');
+      for (const s of said || []) this.hud.subtitle(s.who, s.text, 1.8);
+    }
+    const quiet = !this.missions.active && this.police.level === 0 && !this.taxi.busy && this.respawn <= 0 && !d.cinema;
+    if (this.encounters.now && (this.missions.active || this.police.level >= 2)) this.encounters.cancel();
+    this.encounters.update(dt, quiet);
+    for (const o of this.encounters.out.splice(0)) {
+      if (o.say) this.hud.subtitle(o.say[0], o.say[1], 2.6);
+      if (o.reward) { p.cash += o.reward; this.audio.cash(); }
+      if (o.notice) this.hud.notice(o.notice, 3);
     }
     this.taxiHud();
     this.handleEvents();
@@ -459,7 +478,7 @@ export class Game {
         case 'npcPunch': this.audio.punch(true, this.near(e.ped)); break;
         case 'pedHurt':
           this.peds.onHurt(e.ped, e.by, e.weapon);
-          if (byMe(e.by) && !e.ped.gang) pol.report(e);
+          if (byMe(e.by) && !e.ped.gang && !e.ped.thief) pol.report(e);
           break;
         case 'pedKilled':
           if (byMe(e.by)) { if (!e.ped.gang) pol.report(e); if (e.by === p) this.hud.hitMark('kill'); }
@@ -900,7 +919,7 @@ export class Game {
     this.meshes.water.material.map.offset.set(w.time * 0.004, w.time * 0.0025);
     this.effects.update(dt);
     const ground = (x, z) => heightAt(w.city, x, z);
-    const marks = [...this.jobs.marks, ...this.taxi.marks()].map((m) => (m.vehicle ? { ...m, y: m.y ?? 0 } : m));
+    const marks = [...this.jobs.marks, ...this.taxi.marks(), ...this.encounters.marks()].map((m) => (m.vehicle ? { ...m, y: m.y ?? 0 } : m));
     this.markers.set(marks, w.time, ground);
     const beacons = this.missions.active ? [] : this.missions.available().filter((m) => m.giver).map((m) => ({ ...this.jobs.point(m.start), letter: m.letter ?? m.giver[0] }));
     this.markers.setBeacons(beacons, w.time, ground);
@@ -912,7 +931,7 @@ export class Game {
       const W = WEAPONS[p.weapon], a = p.arms[p.weapon];
       const showWeapon = p.health > 0 && (!p.vehicle || (W.driveBy && a));
       this.hud.update(dt, w, {
-        cinema: d.cinema || !!d.fade, prompt: this.prompt(), heat: this.police.level, heatSeen: this.police.seen, blips: this.blips(), yaw: this.rig.yaw,
+        cinema: d.cinema || !!d.fade, search: this.police.level > 0 && !this.police.seen ? this.police.search : null, prompt: this.prompt(), heat: this.police.level, heatSeen: this.police.seen, blips: this.blips(), yaw: this.rig.yaw,
         timer: this.timer, radio: this.audio.stationName(), radioShow: this.audio.showName > 0 && !!p.vehicle,
         weapon: showWeapon ? {
           id: W.id, name: W.name, melee: !!W.melee, thrown: !!W.thrown, mag: a?.mag ?? 0, ammo: a?.ammo ?? 0, size: W.mag,

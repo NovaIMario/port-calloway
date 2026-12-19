@@ -117,7 +117,7 @@ async function boot() {
       while (acc >= STEP && steps < 5) {
         game.update(STEP, c);
         // one-shot presses count once, however many steps this frame runs
-        c.enter = c.jump = c.radio = c.camera = c.fireHit = c.reload = c.nextWeapon = c.prevWeapon = false;
+        c.enter = c.jump = c.radio = c.camera = c.fireHit = c.reload = c.nextWeapon = c.prevWeapon = c.greet = c.taunt = false;
         c.slot = 0;
         acc -= STEP;
         steps++;
@@ -145,6 +145,8 @@ function touchLabels(mode) {
   set('brake', 'Up', 'Brake');
   set('horn', 'Down', 'Horn');
   set('enter', air ? 'Exit' : 'Car', 'Car');
+  // on foot, the Horn and Radio buttons talk to people
+  if (mode === 'foot') { set('horn', 'Hi', 'Hi'); set('radio', 'Taunt', 'Taunt'); } else set('radio', 'Radio', 'Radio');
 }
 
 function setupTouch(input) {

@@ -19,6 +19,7 @@ import { castRay, hurtPlayer, hurtPed, shootVehicle, lineClear } from './combat.
 export const LEVELS = [0, 1, 120, 260, 450, 700]; // heat points needed for each level
 const UNITS = [0, 2, 3, 4, 5, 6];
 const LOSE_TIME = [0, 9, 12, 15, 18, 22];
+const SEARCH_R = 60, SEARCH_MAX = 140; // the search area's radius when they lose sight of you, and at most
 const MAX_OFFICERS = 8;
 const UNIFORM = { shirt: 0x1d3a5c, trousers: 0x162236, hair: 0x101826, sleeves: true };
 const lerpAngle = (a, b, t) => a + wrapAngle(b - a) * t;
@@ -185,7 +186,7 @@ export class Police {
 
   clear() {
     for (const call of [...this.calls]) this.stopCall(call, 'cleared');
-    this.points = 0; this.level = 0; this.unseen = 0; this.bust = 0; this.hostile = 0;
+    this.points = 0; this.level = 0; this.unseen = 0; this.bust = 0; this.hostile = 0; this.search = null;
     for (const o of this.officers()) if (!o.dead) this.dismiss(o);
     for (const v of this.units()) { v.ai.deployed = false; this.toPatrol(v); }
   }
@@ -209,9 +210,11 @@ export class Police {
 
   route(v) {
     const T = this.traffic, pl = this.world.player;
-    const target = T.nearestNode(pl.x, pl.z);
+    // out of sight, they head for where you were last seen and search from there
+    const s = !this.seen && this.search ? this.search : pl;
+    const target = T.nearestNode(s.x, s.z);
     // on the water, the cars can only get as far as the nearest street
-    v.ai.pts = [{ x: v.x, z: v.z }, ...T.pathTo(v, target.id), ...(pl.vehicle?.m.boat ? [] : [{ x: pl.x, z: pl.z }])];
+    v.ai.pts = [{ x: v.x, z: v.z }, ...T.pathTo(v, target.id), ...(pl.vehicle?.m.boat ? [] : [{ x: s.x, z: s.z }])];
     v.ai.i = 1;
   }
 
@@ -253,11 +256,17 @@ export class Police {
     // can any unit see the player right now?
     this.seen = this.level > 0 && (this.chopperSees() || this.canSee(pl.x, pl.z, 95));
     if (this.level > 0) {
-      if (this.seen) this.unseen = 0;
+      if (this.seen) { this.unseen = 0; this.search = { x: pl.x, z: pl.z, r: SEARCH_R }; }
       else {
-        this.unseen += dt;
+        // the search area: where you were last seen, spreading out the longer they look. Outside
+        // it, they lose you twice as fast.
+        const s = (this.search ||= { x: pl.x, z: pl.z, r: SEARCH_R });
+        s.r = Math.min(SEARCH_MAX, s.r + dt * 3);
+        const out = Math.hypot(pl.x - s.x, pl.z - s.z) > s.r;
+        this.unseen += out ? dt * 2 : dt;
         if (this.unseen > LOSE_TIME[this.level]) {
           this.level -= 1;
+          if (!this.level) this.search = null;
           this.points = this.level ? LEVELS[this.level] : 0;
           this.unseen = 0;
           w.emit({ type: 'heat', level: this.level, rising: false });

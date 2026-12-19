@@ -74,6 +74,8 @@ export class Input {
       fireHit: this.clicks.has(0),
       aim: this.mouse.has(2),
       reload: this.hit('KeyR'),
+      greet: onFoot && this.hit('KeyG'),
+      taunt: onFoot && this.hit('KeyX'),
       slot: slot || 0,
       nextWeapon: this.hit('Tab') || this.wheel > 0,
       prevWeapon: this.wheel < 0,
@@ -132,6 +134,9 @@ export class Input {
       c.reload ||= edge(2);
       c.nextWeapon ||= edge(5) || edge(15);
       c.prevWeapon ||= edge(14);
+      // the d-pad's up and down: say hello, or start something
+      c.greet ||= edge(12);
+      c.taunt ||= edge(13);
     } else {
       // in a car the triggers drive: hold B to lean out and aim, X to shoot (and the horn otherwise);
       // the d-pad's down reloads
@@ -180,6 +185,8 @@ export class Input {
     c.reload ||= t.hits.has('reload');
     if (!onFoot && t.buttons.has('fire')) c.aim = true; // shooting from a car aims where the camera looks
     c.nextWeapon ||= t.hits.has('gun');
+    // on foot, Hi and Taunt (the Horn and Radio buttons) talk to people
+    if (onFoot) { c.greet ||= t.hits.has('horn'); c.taunt ||= t.hits.has('radio'); }
   }
 
   touchCommon(c, t) {

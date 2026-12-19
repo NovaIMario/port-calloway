@@ -24,8 +24,9 @@ Everything is original and generated in code: the city, the cars, the people, th
   - Bea's **lock-up** keeps every car you buy and resprays them.
 - **Pickups.** Guns, ammo, armour and cash are hidden around the city and come back after a while. Downed officers drop their pistols and passers-by drop cash. Dropped items vanish after 45 seconds.
 - **Traffic AI.** Cars drive on the right along a lane graph, stop at red lights, queue, honk when stuck and pull over for sirens. If you shoot at a car, the driver gets out and runs.
-- **Pedestrians** walk around each block, cross at corners, scatter from danger and get knocked over. If you punch one, they might hit back.
-- **Police.** Crimes raise your heat on a five-bar meter. Units route through the streets to you, overtake traffic and chase you once they have line of sight. Stay out of sight long enough and the heat drops. If they box you in, you're arrested.
+- **Pedestrians** walk around each block, cross at corners, scatter from danger and get knocked over. If you punch one, they might hit back. Press G to say hello to whoever is in front of you. Most people answer, and some answer about the weather or the hour. Press X to have a go at them: they give it back, walk off, or after enough of it start a fight. Nobody stays to chat when you're pointing a gun at them.
+- **Trouble in the street.** Now and then, when no job is running and the police aren't after you, someone has a bag snatched or is mugged nearby. Run the thief down or knock them over and the owner pays you for your trouble. Leave it and they're gone.
+- **Police.** Crimes raise your heat on a five-bar meter. Units route through the streets to you, overtake traffic and chase you once they have line of sight. Stay out of sight long enough and the heat drops. Once they lose sight of you, the police search a circle round where you were last seen (shown on the minimap) and send units there. Get out of the circle and they lose you twice as fast. If they box you in, you're arrested.
   - When a car pulls up close, the officers get out and come for you on foot.
   - From three bars, or sooner if you get violent in front of them, the officers shoot.
   - Shops won't serve you while you're wanted.
@@ -33,7 +34,9 @@ Everything is original and generated in code: the city, the cars, the people, th
   - From four bars a **police helicopter** joins the chase. It is a real Skylark flown by the AI through the same flight physics as yours, so it climbs over towers, circles you and can crash. A marksman fires from the door, and at night a searchlight follows you. While it can see you, the heat can't cool. Outrun it in something fast or shoot it down; another one comes a minute later.
   - **Witnesses.** A crime the police don't see can still be phoned in. Someone who saw it gets their phone out, and a marker over them shows how long the call has left. Knock them down, or point a gun at them and they drop the phone and run. If the call gets through, your heat goes up.
 - **Taxi work.** About one car in ten is a Calloway Cab. Drive one and people wave you down from the kerb. Pull up beside them, then get them where they're going before the meter runs out. The fare depends on the distance and the tip on the time left, and every knock costs part of the tip. Every fifth fare in a row pays a bonus. The ride ends if the police get on your tail, if you leave the cab or if it's wrecked.
-- **Seven story jobs:** a road test against the clock, stealing back a debt, a van delivery that goes wrong, a street race against three rivals, tailing Halloran, and a heist finale.
+- **The story: twelve jobs.** Ash comes home to the harbour to help Bea keep her garage out of Councillor Halloran's hands. It starts with a road test, a debt and a street race. Then come a gunfight on the garage forecourt, a ledger that goes missing inside police HQ, a fake police convoy, a garage burnt out in the night, a sniper's roof over the docks and a storm at the Northpoint lighthouse. Characters walk, talk and fight beside you in scenes played in the world: the camera cuts between speakers, with letterbox bars and subtitles, and Enter, Space or a click skips a line. Twice you choose what happens. What you decide about Mo, and what you do with Halloran at the end, changes the scenes after it.
+- **The Ferryman, a side case for Detective Ruiz.** Old men linked to a ferry that sank in 1971 are turning up dead on the waterfront at night, each holding a brass ferry token. Walk round each crime scene and press F at the clues, chase down a suspect at the Ferry Market and catch a boat out at sea. Then put it together on Ruiz's case board: pick the wrong suspect and Ruiz tells you why it can't be them. Five jobs, with a chase on the old ferry pier at the end.
+- **The Calloway Gazette.** After a big story job the morning paper reports it, along with the small print about your own crimes, stunts and taxi fares. Calloway FM reads the news out next time you're in a car, and the latest headline is shown on the pause screen.
 - **Day and night** with a sky shader, drifting clouds, lit windows, street lamps and moonlight.
 - **Weather.** Clear spells, overcast, rain, thunderstorms and fog come and go on their own.
   - Rain soaks the roads, so cars grip less and take longer to stop. The streets go dark and shiny, the crowds thin out and people put up umbrellas.
@@ -60,6 +63,8 @@ Everything is original and generated in code: the city, the cars, the people, th
 | T | change radio station |
 | C | camera distance |
 | H | horn |
+| G / X | on foot: say hello to someone / have a go at them |
+| F / Enter / Space | in a scene: skip a line. On foot near a clue: take a closer look |
 | M | map |
 | Esc | pause, or leave a shop |
 
@@ -91,7 +96,11 @@ Let go of everything and the helicopter hovers; the plane keeps flying at cruise
   - `birds.js`: gulls and pigeons
   - `combat.js`: weapons, ray casts against people, cars and buildings, damage and pickups
   - `shops.js`: what each shop sells and what buying does. `shopui.js` draws the shop menu.
-  - `missions.js`: data-driven story runner. `jobs.js` connects it to the game.
+  - `missions.js`: data-driven mission runner. `jobs.js` connects it to the game.
+  - `director.js`: the story's people (walking, following, posing, talking), Halloran's gunmen, getaway cars, boats and helicopters, crime-scene clues, cut-scene camera shots, choices and fades
+  - `story/main.js`, `story/ferryman.js`: the main story and the Ferryman case, as data. `cast.js` is how each character looks.
+  - `chatter.js`: greeting and taunting passers-by. `encounters.js`: bag snatches and muggings.
+  - `news.js`: the Gazette's headlines and the radio bulletins. `storyui.js` draws the cut scenes, choices, case board and paper.
   - `taxi.js`: the taxi job, from finding someone to wave you down to paying the fare
 - Rendering (`js/render/`) merges the city into a few hundred draw calls, instances the props and crowds, and uses canvas-generated textures. The helicopter's searchlight is a spot light plus an additive cone, kept in the scene and dark by day so the shaders never recompile.
 - Audio (`audio.js`) is Web Audio synthesis only.
@@ -102,7 +111,7 @@ Let go of everything and the helicopter hovers; the plane keeps flying at cruise
 node --test
 ```
 
-There are 90 tests. They cover:
+There are 101 tests. They cover:
 
 - city generation: connectivity, no overlaps, places next to roads
 - driving physics, including grip and braking on wet roads
@@ -117,7 +126,10 @@ There are 90 tests. They cover:
 - combat: ray hits, damage, reloads, shotguns, headshots, armour, the bat, rockets, grenades and the sniper scope
 - flying: take-off, hovering, landing on roofs, parachutes, plane landings and crashes
 - shops: purchases, robberies, cars and where things are placed
-- missions playing through to completion or failure
+- missions playing through to completion or failure, and the whole story and the Ferryman case played end to end both ways (every choice), with every character, clue and route checked to be on the map
+- Halloran's gunmen shooting and going down, and cut-scene shots keeping to one side of the conversation
+- greeting and taunting passers-by, bag snatches and muggings
+- the police search area: losing them faster outside it
 
 CI runs them on every push, then deploys the game to GitHub Pages.
 
