@@ -25,12 +25,12 @@ export const FOOD = [
 ];
 
 export const OUTFITS = [
-  { id: 'harbour', name: 'Harbour jacket', desc: 'Teal work jacket, the one you came home in.', price: 0, look: { shirt: 0x2a8f8a, trousers: 0x23262e, accent: 0xe0703a } },
-  { id: 'beach', name: 'Beach shirt', desc: 'Loud yellow shirt and chinos.', price: 90, look: { shirt: 0xf2c230, trousers: 0xd8cfb8, accent: 0x4ab0b5 } },
-  { id: 'track', name: 'Tracksuit', desc: 'Purple, with a gold stripe.', price: 120, look: { shirt: 0x5b3c99, trousers: 0x5b3c99, accent: 0xf2c230 } },
-  { id: 'night', name: 'Night shift', desc: 'All black. Hard to spot after dark.', price: 180, look: { shirt: 0x1b1d22, trousers: 0x141518, accent: 0xb8456a } },
-  { id: 'sunday', name: 'Sunday best', desc: 'White shirt, navy trousers, red tie.', price: 240, look: { shirt: 0xf2efe6, trousers: 0x2b3445, accent: 0x9c1f24 } },
-  { id: 'racing', name: 'Racing overalls', desc: 'For the supercar crowd.', price: 400, look: { shirt: 0xd23c2c, trousers: 0xd23c2c, accent: 0xf4f4f4 } },
+  { id: 'harbour', name: 'Harbour jacket', desc: 'Teal work jacket, the one you came home in.', price: 0, look: { top: 'jacket', sleeves: true, tie: 0, shirt: 0x2a8f8a, trousers: 0x23262e, accent: 0xe0703a } },
+  { id: 'beach', name: 'Beach shirt', desc: 'Loud yellow shirt and chinos.', price: 90, look: { top: 'shirt', sleeves: false, tie: 0, shirt: 0xf2c230, trousers: 0xd8cfb8, accent: 0x4ab0b5 } },
+  { id: 'track', name: 'Tracksuit', desc: 'Purple, with a gold stripe.', price: 120, look: { top: 'jacket', sleeves: true, tie: 0, shirt: 0x5b3c99, trousers: 0x5b3c99, accent: 0xf2c230 } },
+  { id: 'night', name: 'Night shift', desc: 'All black. Hard to spot after dark.', price: 180, look: { top: 'jacket', sleeves: true, tie: 0, shirt: 0x1b1d22, trousers: 0x141518, accent: 0xb8456a } },
+  { id: 'sunday', name: 'Sunday best', desc: 'White shirt, navy trousers, red tie.', price: 240, look: { top: 'shirt', sleeves: true, tie: 0x9c1f24, shirt: 0xf2efe6, trousers: 0x2b3445, accent: 0x9c1f24 } },
+  { id: 'racing', name: 'Racing overalls', desc: 'For the supercar crowd.', price: 400, look: { top: 'overalls', sleeves: true, tie: 0, shirt: 0xd23c2c, trousers: 0xd23c2c, accent: 0xf4f4f4 } },
 ];
 
 export const CARS = [

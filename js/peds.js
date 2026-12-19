@@ -149,10 +149,19 @@ export class Peds {
     }
     if (p.cop || p.dead || p.actor || p.gang) return; // the police and the story move their own people
     let tx, tz, speed;
-    if (p.state === 'hail') {
-      // waiting at the kerb for a taxi, arms up
+    if (p.state === 'hail' || p.state === 'held') {
+      // waiting at the kerb for a taxi, arms up (or held up by a mugger, or the mugger)
       p.speed = 0; p.swing = 0;
       p.h = lerpAngle(p.h, p.faceH ?? p.h, 1 - Math.exp(-8 * dt));
+      return;
+    }
+    if (p.state === 'chat') {
+      // stopped to talk to you (or to tell you where to go): face you for a moment, then carry on
+      const pl = w.player;
+      p.speed = 0; p.swing = 0;
+      p.h = lerpAngle(p.h, Math.atan2(pl.x - p.x, pl.z - p.z), 1 - Math.exp(-8 * dt));
+      p.chatT -= dt;
+      if (p.chatT <= 0 || Math.hypot(pl.x - p.x, pl.z - p.z) > 6) p.state = 'return';
       return;
     }
     if (p.state === 'board') { tx = p.tx ?? p.x; tz = p.tz ?? p.z; speed = 2.4; } // walking to the taxi

@@ -95,6 +95,20 @@ test('out of sight for long enough, the heat drops away', () => {
   assert.ok(t > 8 && t < 12, `lost the heat after ${t.toFixed(1)} s`);
 });
 
+test('out of the search area where you were last seen, they lose you twice as fast', () => {
+  const { world, police } = setup(3, 50);
+  police.setLevel(1);
+  police.spawnUnit = () => null;
+  police.search = { x: 3, z: 50, r: 60 };
+  // somewhere well outside the circle
+  world.player.x = 3; world.player.z = 400;
+  let t = 0;
+  for (; t < 30 && police.level > 0; t += DT) { world.update(DT, IDLE, 0); world.events.length = 0; world.player.x = 3; world.player.z = 400; }
+  assert.equal(police.level, 0);
+  assert.ok(t > 4 && t < 6, `lost the heat after ${t.toFixed(1)} s`);
+  assert.equal(police.search, null);
+});
+
 // Only the helicopter can see the player: no police cars (so no officers on foot either).
 function airOnly(world, police, seconds, each = () => {}) {
   for (let t = 0; t < seconds; t += DT) {
