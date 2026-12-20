@@ -125,6 +125,8 @@ export class Effects {
       x, y, z, vx: opts.vx ?? 0, vy: opts.vy ?? 0, vz: opts.vz ?? 0,
       life: opts.life ?? 1, age: 0, size: opts.size ?? 1, grow: opts.grow ?? 0, r: opts.r, g: opts.g, b: opts.b,
       a: opts.a ?? 1, drag: opts.drag ?? 1, grav: opts.grav ?? 0, fade: opts.fade ?? 1,
+      // optional colour to cool towards over the particle's life (fire turning to smoke)
+      r2: opts.r2 ?? opts.r, g2: opts.g2 ?? opts.g, b2: opts.b2 ?? opts.b, delay: opts.delay ?? 0,
     });
   }
 
@@ -178,17 +180,53 @@ export class Effects {
     }
   }
 
+  // A blast: a white-hot core, a rolling fireball that boils upward and darkens into a black
+  // mushroom of smoke, a ring of dust racing out along the ground, burning debris thrown high and
+  // raining down, sparks, and a flash that lights the street. Colours go past 1 so it blooms.
   explosion(x, y, z) {
-    for (let i = 0; i < 70; i++) {
-      const a = Math.random() * Math.PI * 2, s = 4 + Math.random() * 10;
-      this.emit(x, y + 1, z, {
-        vx: Math.cos(a) * s, vy: 2 + Math.random() * 10, vz: Math.sin(a) * s,
-        life: 0.6 + Math.random() * 0.7, size: 2.4, grow: 1.5, r: 1, g: 0.35 + Math.random() * 0.4, b: 0.08, a: 1, drag: 2.2, grav: -1,
+    const R = Math.random;
+    // the core: a few big white-yellow puffs, there and gone
+    for (let i = 0; i < 10; i++) {
+      this.emit(x + (R() - 0.5) * 1.5, y + 1 + R(), z + (R() - 0.5) * 1.5, {
+        vx: (R() - 0.5) * 4, vy: 2 + R() * 3, vz: (R() - 0.5) * 4, life: 0.25 + R() * 0.15, size: 4.5, grow: 9,
+        r: 3.5, g: 3, b: 2, r2: 3, g2: 1.2, b2: 0.25, a: 1, drag: 3,
       });
     }
-    for (let i = 0; i < 25; i++) this.smoke(x, y + 2, z, 0.9);
-    this.sparks(x, y + 1, z, 40);
-    this.flashes.push({ x, y: y + 3, z, t: 0.6 });
+    // the fireball: orange flame rolling out and up, cooling through red to sooty black
+    for (let i = 0; i < 90; i++) {
+      const a = R() * Math.PI * 2, s = 3 + R() * 9, up = R();
+      this.emit(x, y + 1 + up, z, {
+        vx: Math.cos(a) * s, vy: 3 + up * 9, vz: Math.sin(a) * s,
+        life: 0.9 + R() * 0.9, size: 2.2 + R() * 1.5, grow: 2.6,
+        r: 4.2, g: 1.5 + R() * 0.9, b: 0.25, r2: 0.12, g2: 0.1, b2: 0.09, a: 1, drag: 2.4, grav: -3,
+      });
+    }
+    // the mushroom: thick black smoke that keeps climbing and spreading for several seconds
+    for (let i = 0; i < 40; i++) {
+      this.emit(x + (R() - 0.5) * 3, y + 2 + R() * 3, z + (R() - 0.5) * 3, {
+        vx: (R() - 0.5) * 3, vy: 1.2 + R() * 2.2, vz: (R() - 0.5) * 3, life: 4 + R() * 3, size: 3, grow: 1.8,
+        r: 0.9, g: 0.4, b: 0.15, r2: 0.13, g2: 0.12, b2: 0.12, a: 0.9, drag: 0.6, grav: -0.15, delay: R() * 0.4, fade: 0.45,
+      });
+    }
+    // the ground ring: dust shoved outward fast and low
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2 + R() * 0.1, s = 14 + R() * 6;
+      this.emit(x, y + 0.4, z, {
+        vx: Math.cos(a) * s, vy: 0.4, vz: Math.sin(a) * s, life: 1.3 + R() * 0.5, size: 1.6, grow: 3,
+        r: 0.62, g: 0.57, b: 0.5, a: 0.5, drag: 3.2,
+      });
+    }
+    // debris: dark chunks and glowing embers thrown high, falling back under gravity
+    for (let i = 0; i < 34; i++) {
+      const a = R() * Math.PI * 2, s = 4 + R() * 12, ember = i % 3 === 0;
+      this.emit(x, y + 1.2, z, {
+        vx: Math.cos(a) * s, vy: 7 + R() * 14, vz: Math.sin(a) * s, life: 1.6 + R() * 1.2, size: ember ? 0.22 : 0.3 + R() * 0.25,
+        r: ember ? 4 : 0.1, g: ember ? 1.6 : 0.09, b: ember ? 0.3 : 0.08, r2: ember ? 0.6 : 0.1, g2: ember ? 0.1 : 0.09, b2: 0.05,
+        a: 1, drag: 0.25, grav: 16, fade: 0.2,
+      });
+    }
+    this.sparks(x, y + 1, z, 60);
+    this.flashes.push({ x, y: y + 3, z, t: 0.8, k: 450 });
   }
 
   skid(x, z, y, h) {
@@ -205,6 +243,7 @@ export class Effects {
     let n = 0;
     const keep = [];
     for (const p of this.parts) {
+      if (p.delay > 0) { p.delay -= dt; keep.push(p); continue; }
       p.age += dt;
       if (p.age >= p.life) continue;
       const k = Math.exp(-p.drag * dt);
@@ -214,7 +253,9 @@ export class Effects {
       keep.push(p);
       const t = p.age / p.life;
       this.pos[n * 3] = p.x; this.pos[n * 3 + 1] = p.y; this.pos[n * 3 + 2] = p.z;
-      this.col[n * 4] = p.r; this.col[n * 4 + 1] = p.g; this.col[n * 4 + 2] = p.b; this.col[n * 4 + 3] = p.a * (1 - t);
+      const c = Math.min(1, t * 2.2); // cool quickly: fire is only fire for the first part of its life
+      this.col[n * 4] = p.r + (p.r2 - p.r) * c; this.col[n * 4 + 1] = p.g + (p.g2 - p.g) * c; this.col[n * 4 + 2] = p.b + (p.b2 - p.b) * c;
+      this.col[n * 4 + 3] = p.a * (1 - t ** (1 / (p.fade || 1)));
       this.size[n] = p.size;
       n++;
     }
