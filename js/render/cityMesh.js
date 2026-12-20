@@ -166,6 +166,7 @@ function buildBuildings(city, scene, out) {
         uvFn: (face, w, h, y0, y1) => [uOff + face * 0.37, vOff + y0 * T.vScale, uOff + face * 0.37 + w * T.uScale, vOff + y1 * T.vScale],
       });
       if (b.roof === 'flat') roofs.flat(t.x0, t.z0, t.x1, t.z1, t.y1, 0x77777a);
+      if (b.style !== 'house') trim(roofs, b, t, r);
     }
     const top = b.tiers[b.tiers.length - 1];
     if (b.roof === 'pitched') pitchedRoof(roofs, top, b.roofColor, b.color);
@@ -197,6 +198,57 @@ function buildBuildings(city, scene, out) {
   rm.castShadow = rm.receiveShadow = true;
   scene.add(rm);
   return meshes;
+}
+
+// What turns a box into a building: a cornice and parapet round the top of each tier, a darker
+// plinth at street level, ledges between floors on the older styles, and on the walls a scatter
+// of air-conditioning units and, on taller blocks, a rooftop water tank or plant room.
+const shade = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
+function trim(g, b, t, r) {
+  const wall = b.color, o = 0.35;
+  const cornice = shade(wall, b.style === 'glass' ? 0.55 : 0.78);
+  // cornice: a band standing proud of the wall, and a low parapet on the roof edge
+  g.box(t.x0 - o, t.y1 - 0.7, t.z0 - o, t.x1 + o, t.y1, t.z1 + o, cornice, { bottom: true });
+  if (b.roof === 'flat') {
+    const p = 0.3, h = 0.9;
+    g.box(t.x0 - o, t.y1, t.z0 - o, t.x1 + o, t.y1 + h, t.z0 - o + p, cornice);
+    g.box(t.x0 - o, t.y1, t.z1 + o - p, t.x1 + o, t.y1 + h, t.z1 + o, cornice);
+    g.box(t.x0 - o, t.y1, t.z0 - o, t.x0 - o + p, t.y1 + h, t.z1 + o, cornice);
+    g.box(t.x1 + o - p, t.y1, t.z0 - o, t.x1 + o, t.y1 + h, t.z1 + o, cornice);
+  }
+  if (t.y0 === 0) {
+    // the plinth: a darker stone base along the pavement
+    const k = 0.18;
+    g.box(t.x0 - k, 0, t.z0 - k, t.x1 + k, 1.1, t.z1 + k, shade(wall, b.style === 'glass' ? 0.45 : 0.62), { top: true });
+    // floor ledges on brick and plaster blocks
+    if ((b.style === 'brick' || b.style === 'plaster' || b.style === 'hotel') && t.y1 > 9) {
+      for (let y = 7; y < t.y1 - 2; y += 3.5 * (b.style === 'hotel' ? 1 : 2)) {
+        g.box(t.x0 - 0.12, y, t.z0 - 0.12, t.x1 + 0.12, y + 0.22, t.z1 + 0.12, shade(wall, 0.85), { bottom: true });
+      }
+    }
+  }
+  // air-con boxes stuck on the walls, a few per side
+  if (b.style !== 'glass' && t.y0 === 0) {
+    const n = Math.floor(r() * 4);
+    for (let i = 0; i < n; i++) {
+      const side = Math.floor(r() * 4), y = 4.5 + r() * Math.max(0.5, Math.min(t.y1, 30) - 6);
+      const w = 0.8, d = 0.55, h = 0.6;
+      if (side < 2) {
+        const x = t.x0 + 1 + r() * Math.max(0.1, t.x1 - t.x0 - 2), z = side ? t.z1 : t.z0 - d;
+        g.box(x, y, z, x + w, y + h, z + d, 0xcfcfca, { bottom: true });
+      } else {
+        const z = t.z0 + 1 + r() * Math.max(0.1, t.z1 - t.z0 - 2), x = side === 3 ? t.x1 : t.x0 - d;
+        g.box(x, y, z, x + d, y + h, z + w, 0xcfcfca, { bottom: true });
+      }
+    }
+  }
+  // a water tank on legs on some mid-height roofs
+  if (b.roof === 'flat' && t === b.tiers[b.tiers.length - 1] && t.y1 > 12 && t.y1 < 60 && r() < 0.3) {
+    const cx = t.x0 + 2 + r() * Math.max(0.1, t.x1 - t.x0 - 5), cz = t.z0 + 2 + r() * Math.max(0.1, t.z1 - t.z0 - 5), y = t.y1;
+    for (const [lx, lz] of [[0, 0], [2.2, 0], [0, 2.2], [2.2, 2.2]]) g.box(cx + lx, y, cz + lz, cx + lx + 0.2, y + 2, cz + lz + 0.2, 0x4a4038);
+    g.box(cx - 0.2, y + 2, cz - 0.2, cx + 2.6, y + 4.6, cz + 2.6, 0x7a5a3e);
+    g.box(cx - 0.35, y + 4.6, cz - 0.35, cx + 2.75, y + 4.9, cz + 2.75, 0x55585c);
+  }
 }
 
 function pitchedRoof(g, t, roofColor, wallColor) {
