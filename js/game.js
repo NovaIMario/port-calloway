@@ -820,7 +820,7 @@ export class Game {
       const near = this.world.city.lamps.map((l) => ({ l, d: (l.x - cam.x) ** 2 + (l.z - cam.z) ** 2 })).sort((a, b) => a.d - b.d).slice(0, 6);
       near.forEach(({ l }, k) => this.lamps[k].position.set(l.x + Math.sin(l.h) * 2, 6.6, l.z + Math.cos(l.h) * 2));
     }
-    for (const l of this.lamps) l.intensity = lit * 14;
+    for (const l of this.lamps) l.intensity = lit * 8;
   }
 
   headlights(lit) {
@@ -927,9 +927,11 @@ export class Game {
     const lit = Math.max(env.night, smoothstep(0.3, 0.9, env.gloom));
     for (const m of this.meshes.night) m.emissiveIntensity = lit * lit * 1.0;
     for (const m of this.props.lampMats) m.emissiveIntensity = lit * 4;
-    this.props.pools.opacity = lit * 0.95;
+    this.props.pools.opacity = lit * 0.2; // faint: the glow pass spreads it
     this.lampLights(lit);
     this.post?.update(env.night, env.gloom);
+    this.meshes.neon?.update(lit, w.time, wx.wet);
+    for (const m of this.meshes.signs || []) m.color.setScalar(1 + lit * 0.9);
     this.headlights(lit);
     this.wetLook(wx.wet);
     this.weatherView.update(sky, this.gfx.camera.position, w.time, env.night);
