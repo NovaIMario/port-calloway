@@ -136,7 +136,7 @@ export function buildNeon(city, scene) {
   const tubeMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   const bladeMat = new THREE.MeshBasicMaterial({ vertexColors: true, map: wordAtlas(), toneMapped: false });
   const backMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, map: glowTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, map: glowTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false });
   const meshes = [];
   for (const [g, m] of [[tubes, tubeMat], [blades, bladeMat], [bladeBack, backMat], [glow, glowMat]]) {
     if (!g.count) continue;
@@ -158,7 +158,7 @@ export function buildNeon(city, scene) {
       shown = k;
       tubeMat.color.setScalar(k);
       bladeMat.color.setScalar(0.45 + lit * 1.9);
-      glowMat.opacity = lit * (0.75 + 0.6 * wet); // wet pavement mirrors the neon
+      glowMat.opacity = lit * (0.7 + 0.3 * wet); // wet pavement mirrors the neon
     },
   };
 }

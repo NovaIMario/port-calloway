@@ -930,7 +930,7 @@ export class Game {
     const lit = Math.max(env.night, smoothstep(0.3, 0.9, env.gloom));
     for (const m of this.meshes.night) m.emissiveIntensity = lit * lit * 1.0;
     for (const m of this.props.lampMats) m.emissiveIntensity = lit * 4;
-    this.props.pools.opacity = lit * 0.2; // faint: the glow pass spreads it
+    this.props.pools.opacity = lit * 0.06; // faint: it is added before tone mapping, where a little goes a long way
     this.lampLights(lit);
     this.post?.update(env.night, env.gloom);
     { const v = p.vehicle, s = v && !v.m.air && !v.m.boat ? v.speed : 0; this.post?.speed(Math.max(0, Math.min(1, (s - 28) / 30))); }
