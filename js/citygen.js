@@ -359,7 +359,7 @@ function buildCoast(city, r, addTree, addBuilding) {
   city.colliders.push({ type: 'circle', x: 548, z: -520, r: 4, h: 28, kind: 'building' });
 }
 
-const STREET_TREES = { midtown: 'round', eastbank: 'round', strand: 'palm', hillside: 'round', market: 'round' };
+const STREET_TREES = { midtown: 'round', eastbank: 'palm', strand: 'palm', hillside: 'round', market: 'palm', downtown: 'palm', oldtown: 'round' };
 
 function buildStreetFurniture(city, r, addTree) {
   const { nodes } = city;

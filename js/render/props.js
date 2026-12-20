@@ -42,16 +42,18 @@ export function buildProps(city, scene) {
   city.trees.forEach((t) => kinds[t.kind].push(t));
   const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b4f3a });
   const leafMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const palmBark = new THREE.MeshLambertMaterial({ color: 0x9a8468 });
+  const palmLeaf = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   const parts = {
     round: [new THREE.CylinderGeometry(0.2, 0.3, 3.2, 6).translate(0, 1.6, 0), new THREE.IcosahedronGeometry(2.3, 0).translate(0, 4.4, 0)],
     pine: [new THREE.CylinderGeometry(0.18, 0.26, 2.2, 6).translate(0, 1.1, 0), new THREE.ConeGeometry(2.1, 6.5, 7).translate(0, 5, 0)],
-    palm: [new THREE.CylinderGeometry(0.16, 0.26, 7.5, 6).translate(0, 3.75, 0), palmFronds()],
+    palm: [palmTrunk(), palmFronds()],
   };
-  const leafColors = { round: [0x4f8a3c, 0x5c9944, 0x467f37, 0x6aa04c], pine: [0x2f6b45, 0x3a7a4f, 0x2c5f3e], palm: [0x5c9a3a, 0x6aab45] };
+  const leafColors = { round: [0x4f8a3c, 0x5c9944, 0x467f37, 0x6aa04c], pine: [0x2f6b45, 0x3a7a4f, 0x2c5f3e], palm: [0x4f9a34, 0x63ad3e, 0x7aa83a, 0x3f8a3a] };
   for (const k of Object.keys(kinds)) {
     const list = kinds[k];
-    const trunk = instanced(parts[k][0], trunkMat, list.length);
-    const leaf = instanced(parts[k][1], leafMat, list.length);
+    const trunk = instanced(parts[k][0], k === 'palm' ? palmBark : trunkMat, list.length);
+    const leaf = instanced(parts[k][1], k === 'palm' ? palmLeaf : leafMat, list.length);
     list.forEach((t, i) => {
       const y = CURB, ry = r() * 6.28;
       setAt(trunk, i, t.x, y, t.z, ry, t.s);
@@ -214,16 +216,44 @@ function buildLandmarks(city, scene, api) {
   scene.add(cm);
 }
 
+// Palms: a tall ringed trunk curving off to one side (each instance is turned at random, so they
+// lean every which way), a crown of long arching fronds and a few coconuts.
+const PALM_H = 9.5, PALM_LEAN = 1.3;
+const palmBend = (y) => PALM_LEAN * (y / PALM_H) ** 2;
+function palmTrunk() {
+  const g = new THREE.CylinderGeometry(0.17, 0.27, PALM_H, 7, 12).translate(0, PALM_H / 2, 0);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), ring = 1 + 0.09 * Math.max(0, Math.sin(y * 7.5)); // the rings left by old fronds
+    p.setXYZ(i, p.getX(i) * ring + palmBend(y), y, p.getZ(i) * ring);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 function palmFronds() {
-  const g = new Geo();
-  for (let k = 0; k < 7; k++) {
-    const a = (k / 7) * Math.PI * 2;
-    const dx = Math.sin(a), dz = Math.cos(a);
-    const px = -dz * 0.45, pz = dx * 0.45;
-    const y0 = 7.5, x1 = dx * 3.4, z1 = dz * 3.4, y1 = 6.2;
-    const n = [0, 1, 0];
-    g.quad([px, y0, pz], [-px, y0, -pz], [x1 - px * 0.3, y1, z1 - pz * 0.3], [x1 + px * 0.3, y1, z1 + pz * 0.3], n, [[0, 0], [1, 0], [1, 1], [0, 1]]);
-    g.quad([-px, y0, -pz], [px, y0, pz], [x1 + px * 0.3, y1, z1 + pz * 0.3], [x1 - px * 0.3, y1, z1 - pz * 0.3], [0, -1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  const g = new Geo(), uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  const top = [palmBend(PALM_H), PALM_H - 0.1, 0];
+  const F = 11, S = 6, L = 4.2;
+  for (let k = 0; k < F; k++) {
+    const a = (k / F) * Math.PI * 2 + (k % 2) * 0.2;
+    const dx = Math.sin(a), dz = Math.cos(a), px = -dz, pz = dx;
+    const rise = k % 3 === 0 ? 0.9 : 0.35, droop = k % 3 === 0 ? 2.2 : 3.2, len = L * (k % 3 === 0 ? 0.8 : 1);
+    // the frond's spine: out and up a little, then arching down; its width swells then tapers
+    const P = (s) => [top[0] + dx * len * s, top[1] + rise * s * 2 - droop * s * s, top[2] + dz * len * s];
+    const W = (s) => 0.75 * Math.sin(Math.PI * Math.min(1, s * 1.1 + 0.05));
+    for (let i = 0; i < S; i++) {
+      const s0 = i / S, s1 = (i + 1) / S, a0 = P(s0), a1 = P(s1), w0 = W(s0), w1 = W(s1);
+      // the leaflets hang a little below the spine on both sides, a shallow V
+      const v0 = 0.18 * w0, v1 = 0.18 * w1;
+      g.quad([a0[0] - px * w0, a0[1] - v0, a0[2] - pz * w0], a0, a1, [a1[0] - px * w1, a1[1] - v1, a1[2] - pz * w1], [0, 1, 0], uv);
+      g.quad(a0, [a0[0] + px * w0, a0[1] - v0, a0[2] + pz * w0], [a1[0] + px * w1, a1[1] - v1, a1[2] + pz * w1], a1, [0, 1, 0], uv);
+    }
+  }
+  // coconuts: small dark boxes tucked under the crown
+  for (let k = 0; k < 4; k++) {
+    const a = k * 1.7, x = top[0] + Math.sin(a) * 0.32, z = top[2] + Math.cos(a) * 0.32, y = top[1] - 0.45;
+    g.box(x - 0.14, y - 0.14, z - 0.14, x + 0.14, y + 0.14, z + 0.14, 0x5a4326, { bottom: true });
   }
   return g.build();
 }
