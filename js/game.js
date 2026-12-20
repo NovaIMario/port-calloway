@@ -931,6 +931,7 @@ export class Game {
     this.lampLights(lit);
     this.post?.update(env.night, env.gloom);
     this.meshes.neon?.update(lit, w.time, wx.wet);
+    this.meshes.billboards?.update(lit);
     for (const m of this.meshes.signs || []) m.color.setScalar(1 + lit * 0.9);
     this.headlights(lit);
     this.wetLook(wx.wet);

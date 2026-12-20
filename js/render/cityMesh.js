@@ -4,7 +4,7 @@ import { Geo } from './geo.js';
 import { facadeTextures, roadTexture, pavingTexture, noiseTexture, waterTexture, signTexture } from './textures.js';
 import { HALF_ROAD, SIDEWALK, CURB, LAND, CANAL, BRIDGES, PIERS, WATER_Y, line, N } from '../city.js';
 import { mulberry32, randInt } from '../util.js';
-import { buildNeon } from './neon.js';
+import { buildNeon, buildBillboards } from './neon.js';
 
 export const SURFACE_COLORS = {
   grass: 0x7fae5c, sand: 0xf0dcaa, paving: 0xd8d3c6, asphalt: 0x65686c, concrete: 0xbab7ae,
@@ -123,6 +123,7 @@ export function buildCityMeshes(city, scene) {
     out.signs.push(m.material);
   }
   out.neon = buildNeon(city, scene);
+  out.billboards = buildBillboards(city, scene);
   if (city.awnings?.length) scene.add(buildAwnings(city.awnings));
   return out;
 }

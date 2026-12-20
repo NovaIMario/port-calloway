@@ -162,3 +162,83 @@ export function buildNeon(city, scene) {
     },
   };
 }
+
+// Billboards: big lit hoardings on rooftops and on poles by the main roads, with ads for made-up
+// local businesses. Lit from below at night (the face glows; bloom does the rest).
+const ADS = [
+  { top: 'CALLOWAY', big: 'COLA', sub: 'ICE COLD SINCE 1952', bg: ['#d7263d', '#8f1022'], fg: '#ffffff' },
+  { top: 'FLY', big: 'GULLWING AIR', sub: 'DAILY TO THE ISLANDS', bg: ['#1b98e0', '#0b3c6e'], fg: '#ffffff' },
+  { top: 'TONIGHT', big: 'NEON NIGHTS', sub: 'LIVE AT THE ARENA', bg: ['#3a0ca3', '#f72585'], fg: '#fff3b0' },
+  { top: 'NEW', big: 'RAZORBACK V8', sub: 'STRAND MOTORS', bg: ['#111111', '#3d3d3d'], fg: '#f2c230' },
+  { top: 'GET', big: 'SUNBURNT?', sub: 'SEAFOAM AFTERSUN LOTION', bg: ['#ff9f1c', '#ffbf69'], fg: '#2b2d42' },
+  { top: 'SAY', big: 'HELLO PELL', sub: 'BOOK YOUR CRUISE', bg: ['#06d6a0', '#118ab2'], fg: '#ffffff' },
+  { top: 'HUNGRY?', big: 'BIG CLAW', sub: 'CRAB SHACK  -  PIER 3', bg: ['#ef476f', '#ffd166'], fg: '#1d1d1d' },
+  { top: 'VOTE', big: 'HALLORAN', sub: 'A SAFER HARBOUR', bg: ['#14213d', '#14213d'], fg: '#fca311' },
+];
+
+function adTexture() {
+  const W = 512, H = 192, c = document.createElement('canvas');
+  c.width = W; c.height = H * ADS.length;
+  const g = c.getContext('2d');
+  ADS.forEach((a, i) => {
+    const y = i * H, grd = g.createLinearGradient(0, y, W, y + H);
+    grd.addColorStop(0, a.bg[0]); grd.addColorStop(1, a.bg[1]);
+    g.fillStyle = grd; g.fillRect(0, y, W, H);
+    g.fillStyle = 'rgba(255,255,255,0.12)';
+    for (let k = 0; k < 6; k++) g.fillRect(-40 + k * 110, y, 30, H);
+    g.fillStyle = a.fg; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.font = 'bold 28px "Trebuchet MS", Arial, sans-serif'; g.fillText(a.top, 28, y + 50);
+    g.font = 'bold 72px "Trebuchet MS", Arial, sans-serif'; g.fillText(a.big, 24, y + 122, W - 48);
+    g.font = 'bold 24px "Trebuchet MS", Arial, sans-serif'; g.fillText(a.sub, 28, y + 164, W - 56);
+    g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 8; g.strokeRect(4, y + 4, W - 8, H - 8);
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+export function buildBillboards(city, scene) {
+  const r = mulberry32(777);
+  const faces = new Geo(), frame = new Geo();
+  const n = ADS.length;
+  const add = (x, y, z, h, w) => {
+    const ht = w * 0.375, c = Math.cos(h), s = Math.sin(h), ad = Math.floor(r() * n);
+    const P = (u, v, d = 0) => [x + c * u + s * d, y + v, z - s * u + c * d];
+    const v0 = 1 - (ad + 1) / n, v1 = 1 - ad / n;
+    faces.quad(P(-w / 2, 0), P(w / 2, 0), P(w / 2, ht), P(-w / 2, ht), [s, 0, c], [[0, v0], [1, v0], [1, v1], [0, v1]]);
+    // the back and the frame: a dark box just behind the face, and two legs down to the roof
+    const b0 = P(-w / 2 - 0.2, -0.2, -0.05), b1 = P(w / 2 + 0.2, ht + 0.2, -0.45);
+    frame.box(Math.min(b0[0], b1[0]), y - 0.2, Math.min(b0[2], b1[2]), Math.max(b0[0], b1[0]), y + ht + 0.2, Math.max(b0[2], b1[2]), 0x2a2c30, { bottom: true });
+    for (const u of [-w / 3, w / 3]) {
+      const q = P(u, 0, -0.6);
+      frame.box(q[0] - 0.15, y - 6, q[2] - 0.15, q[0] + 0.15, y, q[2] + 0.15, 0x3a3c40);
+    }
+  };
+  // on the roofs of mid-height buildings that face a road, turned to face the street
+  for (const b of city.buildings) {
+    if (b.style === 'house' || b.h < 10 || b.h > 45 || r() > 0.22) continue;
+    const t = b.tiers[b.tiers.length - 1], w = Math.min(14, (t.x1 - t.x0) * 0.8, (t.z1 - t.z0) * 0.8);
+    if (w < 7) continue;
+    // face the nearest road: roads run along every 100 m line, so measure each edge's gap to the
+    // next line out on that side
+    const gapOut = (v, dir) => { const k = dir > 0 ? Math.ceil((v + 500) / 100) : Math.floor((v + 500) / 100); return Math.abs(k * 100 - 500 - v); };
+    const gaps = [gapOut(t.z1, 1), gapOut(t.z0, -1), gapOut(t.x1, 1), gapOut(t.x0, -1)];
+    const side = gaps.indexOf(Math.min(...gaps));
+    if (gaps[side] > 20) continue; // set back behind other buildings: nobody would see it
+    const cx = (t.x0 + t.x1) / 2, cz = (t.z0 + t.z1) / 2;
+    if (side === 0) add(cx, t.y1 + 1.2, t.z1 - 1, 0, w);
+    else if (side === 1) add(cx, t.y1 + 1.2, t.z0 + 1, Math.PI, w);
+    else if (side === 2) add(t.x1 - 1, t.y1 + 1.2, cz, Math.PI / 2, w);
+    else add(t.x0 + 1, t.y1 + 1.2, cz, -Math.PI / 2, w);
+  }
+  const faceMat = new THREE.MeshBasicMaterial({ map: adTexture(), toneMapped: false });
+  const meshes = [new THREE.Mesh(faces.build(), faceMat), new THREE.Mesh(frame.build(), new THREE.MeshLambertMaterial({ vertexColors: true }))];
+  meshes[1].castShadow = true;
+  for (const m of meshes) scene.add(m);
+  return {
+    meshes,
+    // by day the face is just a printed poster (a little dimmer than full bright); at night it's lit
+    update(lit) { faceMat.color.setScalar(0.85 + lit * 0.55); },
+  };
+}
