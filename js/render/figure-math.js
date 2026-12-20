@@ -8,13 +8,13 @@ export function add(o, a, b, s = 1) { o[0] = a[0] + b[0] * s; o[1] = a[1] + b[1]
 export function sub(o, a, b) { o[0] = a[0] - b[0]; o[1] = a[1] - b[1]; o[2] = a[2] - b[2]; return o; }
 export function scale(o, a, s) { o[0] = a[0] * s; o[1] = a[1] * s; o[2] = a[2] * s; return o; }
 export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const len = (a) => Math.hypot(a[0], a[1], a[2]);
+export const len = (a) => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
 export function cross(o, a, b) {
   const x = a[1] * b[2] - a[2] * b[1], y = a[2] * b[0] - a[0] * b[2], z = a[0] * b[1] - a[1] * b[0];
   o[0] = x; o[1] = y; o[2] = z; return o;
 }
 export function norm(o, a = o) {
-  const l = Math.hypot(a[0], a[1], a[2]) || 1;
+  const l = Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) || 1;
   o[0] = a[0] / l; o[1] = a[1] / l; o[2] = a[2] / l; return o;
 }
 export function lerp3(o, a, b, t) {
@@ -24,7 +24,7 @@ export function lerp3(o, a, b, t) {
 export function perp(o, a, n) {
   const d = dot(a, n);
   o[0] = a[0] - n[0] * d; o[1] = a[1] - n[1] * d; o[2] = a[2] - n[2] * d;
-  const l = Math.hypot(o[0], o[1], o[2]);
+  const l = Math.sqrt(o[0] * o[0] + o[1] * o[1] + o[2] * o[2]);
   if (l < 1e-6) { // a lies along n: any square direction will do
     if (Math.abs(n[1]) < 0.9) set(o, -n[2], 0, n[0]); else set(o, 1, 0, 0);
     return norm(o);

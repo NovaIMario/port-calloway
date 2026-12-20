@@ -25,7 +25,7 @@ const sp = (v, q) => Math.sign(v) * Math.abs(v) ** q;
 
 // A loft. o.rings: [y, rx, rz, cx = 0, cz = 0, e = 2] from the bottom up; rx = rz = 0 is a pole.
 // o.n points round each ring, starting o.off steps round from the front (0: a point on the front,
-// -0.5: a step centred on it); angle 0 is +z, a quarter turn is +x.
+// -0.5: a step centred on it), or at o.angles (radians); angle 0 is +z, a quarter turn is +x.
 // o.slot(k, j): the colour slot of the step between rings k, k+1 and points j, j+1 (-1: a hole),
 // or o.slot as a number. o.rig(k, j): [bone, bone2, weight] for point j of ring k, or o.bone.
 // o.xf(v, isNormal): moves points and normals after they are made (v is [x, y, z], change it).
@@ -37,7 +37,7 @@ export function loft(M, o) {
   for (let k = 0; k < nr; k++) {
     const [y, rx, rz, cx = 0, cz = 0, e = 2] = R[k], q = 2 / e;
     for (let j = 0; j < n; j++) {
-      const a = ((j + off) / n) * Math.PI * 2, i = (k * n + j) * 3, f = o.bump ? o.bump(k, j) : 1;
+      const a = o.angles ? o.angles[j] : ((j + off) / n) * Math.PI * 2, i = (k * n + j) * 3, f = o.bump ? o.bump(k, j) : 1;
       P[i] = cx + f * rx * sp(Math.sin(a), q); P[i + 1] = y; P[i + 2] = cz + f * rz * sp(Math.cos(a), q);
     }
   }
@@ -155,9 +155,12 @@ export function trunkAt(y) {
   return { front: (a[4] + a[2]) * (1 - t) + (b[4] + b[2]) * t, chest: chest(ra) * (1 - t) + chest(rb) * t };
 }
 
+// points round the trunk, closer together at the front: a narrow strip down the middle (an open
+// jacket's shirt front), the lapels either side of it at the chest
+const TRUNK_ANGLES = [0, 12, 30, 55, 80, 105, 135, 180, 225, 255, 280, 305, 330, 348].map((d) => (d * Math.PI) / 180);
 function trunk(M) {
   loft(M, {
-    n: 14, rings: TRUNK, rig: byRing(TRUNK_RIG),
+    n: 14, angles: TRUNK_ANGLES, rings: TRUNK, rig: byRing(TRUNK_RIG),
     slot: (k, j) => {
       if (k <= 2) return S.BOTTOM;
       if (k === 3) return S.BELT;
