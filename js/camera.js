@@ -2,7 +2,7 @@
 // over-the-shoulder view while aiming. It pulls in when a building is between it and the player.
 import * as THREE from 'three';
 import { clamp, wrapAngle, forwardOf, rightOf } from './util.js';
-import { WATER_Y, CANAL, BRIDGES, HALF_ROAD, SIDEWALK, line } from './city.js';
+import { WATER_Y, CANAL, BRIDGES, HALF_ROAD, SIDEWALK, line, headHeight } from './city.js';
 
 // Near one of the bridges over the canal (within `pad` metres of the deck's edge).
 function nearDeck(x, z, pad) {
@@ -126,6 +126,8 @@ export class CameraRig {
     const boat = v?.m.boat;
     if (desired.y < (boat ? WATER_Y + 0.9 : -1)) desired.y = boat ? WATER_Y + 0.9 : -1;
     if (boat && (nearDeck(v.x, v.z, 8) || nearDeck(desired.x, desired.z, 3))) desired.y = Math.min(desired.y, -1.25);
+    // and never inside the headland's slope
+    { const hh = headHeight(desired.x, desired.z); if (hh !== null && desired.y < hh + 1.2) desired.y = hh + 1.2; }
     if (this.snapNext) { this.pos.copy(desired); this.look.copy(look); this.snapNext = false; }
     this.pos.lerp(desired, 1 - Math.exp(-rate * dt));
     this.look.lerp(look, 1 - Math.exp(-lookRate * dt));
