@@ -817,7 +817,9 @@ export class Game {
       this.lampPick = 0;
     }
     // which lamps: worked out a few times a second, not every frame
-    if (lit > 0.02 && --this.lampPick <= 0) {
+    const n = this.lampCount ?? 6; // the graphics setting: 0, 3 or 6
+    this.lamps.forEach((l, k) => { l.visible = k < n; });
+    if (n > 0 && lit > 0.02 && --this.lampPick <= 0) {
       this.lampPick = 15;
       const near = this.world.city.lamps.map((l) => ({ l, d: (l.x - cam.x) ** 2 + (l.z - cam.z) ** 2 })).sort((a, b) => a.d - b.d).slice(0, 6);
       near.forEach(({ l }, k) => this.lamps[k].position.set(l.x + Math.sin(l.h) * 2, 6.6, l.z + Math.cos(l.h) * 2));

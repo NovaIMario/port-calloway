@@ -82,7 +82,18 @@ export class Post {
 
   setSize(w, h) {
     this.composer.setSize(w, h);
-    this.bloom.setSize(w / 2, h / 2);
+    const k = this.bloomScale ?? 0.5;
+    this.bloom.setSize(w * k, h * k);
+  }
+
+  // quality: MSAA samples (0 = none) and the size of the glow's buffers as a fraction of the screen
+  setQuality(samples, bloomScale) {
+    this.bloomScale = bloomScale;
+    for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (t.samples !== samples) { t.samples = samples; t.dispose(); } // rebuilt on next use
+    }
+    const s = this.renderer.getSize(new THREE.Vector2());
+    this.bloom.setSize(s.x * bloomScale, s.y * bloomScale);
   }
 
   render(scene, camera) {

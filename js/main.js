@@ -19,6 +19,7 @@ import { ShopUI } from './shopui.js';
 import { StoryUI } from './storyui.js';
 import { lookOf } from './shops.js';
 import { CAST } from './cast.js';
+import { PRESETS, QUALITY_KEY, normalizeChoice, pixelRatioFor, AutoTuner } from './quality.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -91,9 +92,39 @@ async function boot() {
   $('vol-music').oninput = (e) => game.audio?.setVolume('music', +e.target.value);
   $('vol-sfx').oninput = (e) => game.audio?.setVolume('sfx', +e.target.value);
   $('sens').oninput = (e) => { game.sensitivity = +e.target.value; };
-  $('glow').checked = post.on;
-  $('glow').onchange = (e) => { post.on = e.target.checked; try { localStorage.setItem('port-calloway-glow', post.on ? 'on' : 'off'); } catch { /* private mode */ } };
-  $('shadows').onchange = (e) => { gfx.renderer.shadowMap.enabled = e.target.checked; gfx.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); };
+  // Graphics quality (js/quality.js): Low / Medium / High, or Auto, which steps between them by frame rate.
+  let userGlow = post.on, level = 'high', choice = 'auto';
+  try { choice = normalizeChoice(localStorage.getItem(QUALITY_KEY)); } catch { /* private mode */ }
+  const setShadows = (on) => { $('shadows').checked = on; gfx.renderer.shadowMap.enabled = on; gfx.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); };
+  const applyLevel = (l) => {
+    level = l;
+    const P = PRESETS[l], pr = pixelRatioFor(l, window.devicePixelRatio);
+    gfx.renderer.setPixelRatio(pr);
+    gfx.resize();
+    post.composer.setPixelRatio(pr);
+    post.setQuality(P.samples, P.bloomScale);
+    fit();
+    post.on = userGlow && P.glow; // Low drops the glow for now; the saved choice comes back with a higher level
+    setShadows(P.shadows);
+    gfx.setShadowSize(P.shadowMap);
+    game.lampCount = P.lamps;
+    gfx.setEnvEvery(P.envEvery);
+  };
+  const tuner = new AutoTuner('high');
+  const cap = (s) => s[0].toUpperCase() + s.slice(1);
+  $('quality').value = choice;
+  applyLevel(choice === 'auto' ? 'high' : choice);
+  $('quality').onchange = (e) => {
+    choice = normalizeChoice(e.target.value);
+    try { localStorage.setItem(QUALITY_KEY, choice); } catch { /* private mode */ }
+    applyLevel(choice === 'auto' ? tuner.level : choice);
+    if (choice === 'auto') tuner.set(level);
+  };
+  $('glow').checked = userGlow;
+  $('glow').onchange = (e) => { userGlow = e.target.checked; post.on = userGlow && PRESETS[level].glow; try { localStorage.setItem('port-calloway-glow', userGlow ? 'on' : 'off'); } catch { /* private mode */ } };
+  $('shadows').onchange = (e) => setShadows(e.target.checked);
+  let showFps = false, fpsFrames = 0, fpsSince = performance.now();
+  $('showfps').onchange = (e) => { showFps = e.target.checked; $('fps').hidden = !showFps; fpsFrames = 0; fpsSince = performance.now(); };
   setupTouch(input);
 
   const STEP = 1 / 60;
@@ -101,7 +132,16 @@ async function boot() {
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - last) / 1000);
+    if (running && !paused && choice === 'auto') {
+      const to = tuner.push(now - last);
+      if (to) { applyLevel(to); hud.notice(`Graphics: Auto switched to ${cap(to)} ${to === 'high' ? 'because there is room to spare' : 'to keep the game smooth'}.`, 4); }
+    }
     last = now;
+    fpsFrames++;
+    if (showFps && now - fpsSince >= 500) {
+      $('fps').textContent = `${Math.round(fpsFrames * 1000 / (now - fpsSince))} fps · ${cap(level)}${choice === 'auto' ? ' (auto)' : ''}`;
+      fpsFrames = 0; fpsSince = now;
+    }
     const pv = world.player.vehicle, mode = pv ? pv.m.air || 'car' : 'foot';
     const c = input.read(game.sensitivity, mode);
     if (mode !== lastMode) { lastMode = mode; touchLabels(mode); }
