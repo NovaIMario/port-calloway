@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Car Lot</title>
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    } }
+  </script>
+  <style>
+    :root { --ink: #f6f3ec; --muted: #b9b4aa; --panel: rgba(14, 18, 25, 0.82); --accent: #f2c230; }
+    html, body { margin: 0; height: 100%; background: #10141b; color: var(--ink); font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #bar { position: fixed; left: 12px; top: 12px; right: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--panel); padding: 8px 12px; border-radius: 10px; }
+    #state { font-weight: 700; color: var(--accent); min-width: 12ch; }
+    #keys { color: var(--muted); font-size: 12px; }
+    kbd { background: #2a303b; border-radius: 4px; padding: 0 5px; font: 12px ui-monospace, monospace; color: var(--ink); }
+    button { background: #2a303b; color: var(--ink); border: 1px solid #3b4352; border-radius: 6px; padding: 4px 8px; font: inherit; cursor: pointer; }
+    #labels { position: fixed; inset: 0; pointer-events: none; }
+    #labels span { position: absolute; transform: translate(-50%, 0); font-size: 11px; color: var(--ink); background: rgba(14, 18, 25, 0.6); padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="labels"></div>
+  <div id="bar">
+    <span id="state">noon</span>
+    <button id="time" aria-label="Change the time of day">Time</button>
+    <span id="keys"><kbd>T</kbd> time · <kbd>B</kbd> brake · <kbd>R</kbd> reverse · <kbd>S</kbd> siren · <kbd>H</kbd> hazards · <kbd>D</kbd> damage · <kbd>P</kbd> paint · <kbd>E</kbd> engines · <kbd>W</kbd> wheels turn · <kbd>L</kbd> labels · <kbd>1</kbd>–<kbd>5</kbd> camera · drag to orbit</span>
+  </div>
+  <script type="module" src="carlot.js"></script>
+</body>
+</html>

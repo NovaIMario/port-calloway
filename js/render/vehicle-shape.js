@@ -145,7 +145,7 @@ function curve(knots) {
 // (z); handles: door handle z; mirror: mirror z; ends: plan rounding (rc), top rounding (rt) and
 // chin rounding (rb) at the front (F) and rear (R), bumper bottoms (chin) and how far in from
 // the ends the floor starts to rise (oh).
-const FAMILY_ENDS = { rcF: 0.2, rcR: 0.16, rtF: 0.07, rtR: 0.06, rbF: 0.07, rbR: 0.06, chinF: 0.25, chinR: 0.3, ohF: 0.55, ohR: 0.5 };
+const FAMILY_ENDS = { rcF: 0.22, rcR: 0.16, rtF: 0.1, rtR: 0.07, rbF: 0.08, rbR: 0.06, chinF: 0.25, chinR: 0.3, ohF: 0.55, ohR: 0.5 };
 const KINDS = {
   hatch: ({ hl, H }) => ({
     R: 0.315, TW: 0.205, rims: ['five', 'steel', 'split'], fl: 0.19, sill: 0.25, flare: 0.014, tumble: 0.04, roofW: 0.64, crown: 0.012,
@@ -586,13 +586,13 @@ function frontDetails(M, S, sec) {
     const by1 = gy0 - 0.02, by0 = y0 + 0.02;
     onEnd(M, rect(-capX(sec, by1) + 0.04, by0, capX(sec, by1) - 0.04, by1), zz(1), 1, S.kind === 'van' || S.kind === 'armored' ? FIN.black : FIN.satin);
     onEnd(M, rect(-0.26, by0 + 0.05, 0.26, by0 + 0.165), zz(2), 1, FIN.plate, null);
-    plateUV(M);
+    plateUV(M, 1);
     return;
   }
   // family, sport and super faces: a slim grille, a wide lower intake, the plate
   const gw = kind === 'family' ? Math.min(xi - 0.02, 0.4) : 0.32;
   if (kind === 'family') {
-    const gy1 = hy1 - 0.02, gy0 = hy0 - 0.06;
+    const gy1 = hy1 - 0.015, gy0 = hy0 - 0.02;
     onEnd(M, [[-gw, gy0], [gw, gy0], [gw + 0.02, gy1], [-gw - 0.02, gy1]], zz(1), 1, FIN.chrome);
     onEnd(M, [[-gw + 0.02, gy0 + 0.018], [gw - 0.02, gy0 + 0.018], [gw, gy1 - 0.018], [-gw, gy1 - 0.018]], zz(2), 1, FIN.grille);
     for (let k = 1; k < 3; k++) { const y = gy0 + ((gy1 - gy0) * k) / 3; onEnd(M, rect(-gw + 0.02, y - 0.006, gw - 0.02, y + 0.006), zz(3), 1, FIN.satin); }
@@ -600,7 +600,7 @@ function frontDetails(M, S, sec) {
     onEnd(M, rect(-0.22, hy0 - 0.005, 0.22, hy0 + 0.04), zz(1), 1, FIN.grille);
   }
   // lower intake (super cars: two side intakes and a centre one, on a splitter)
-  const iy0 = y0 + (kind === 'super' ? 0.03 : 0.05), iy1 = iy0 + (kind === 'family' ? 0.1 : kind === 'sport' ? 0.13 : 0.15);
+  const iy0 = y0 + (kind === 'super' ? 0.03 : 0.04), iy1 = kind === 'family' ? Math.max(iy0 + 0.08, hy0 - 0.13) : iy0 + (kind === 'sport' ? 0.13 : 0.15);
   const ix = capX(sec, (iy0 + iy1) / 2) - (kind === 'family' ? 0.26 : 0.16);
   if (kind === 'super') {
     for (const sx of [1, -1]) onEnd(M, sx > 0 ? [[0.36, iy0], [ix, iy0], [ix, iy1], [0.42, iy1]] : mirrorX([[0.36, iy0], [ix, iy0], [ix, iy1], [0.42, iy1]]), zz(1), 1, FIN.mesh);
@@ -609,16 +609,22 @@ function frontDetails(M, S, sec) {
     onEnd(M, [[-ix, iy0], [ix, iy0], [ix - 0.03, iy1], [-ix + 0.03, iy1]], zz(1), 1, FIN.mesh);
   }
   if (kind !== 'super') {
-    const py = kind === 'family' ? iy1 + 0.012 : iy0 + 0.012;
+    const py = kind === 'family' ? Math.max(iy0 + 0.02, hy0 - 0.165) : iy0 + 0.012;
     onEnd(M, rect(-0.26, py, 0.26, py + 0.112), zz(2), 1, FIN.plate);
-    plateUV(M);
+    plateUV(M, 1);
   }
 }
-// The last polygon added was a number plate: give it the 0..1 square (the shader picks the tile).
-function plateUV(M) {
-  const n = M.count;
-  const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
-  for (let k = 0; k < 4; k++) { M.uv[(n - 4 + k) * 2] = uv[k][0]; M.uv[(n - 4 + k) * 2 + 1] = uv[k][1]; }
+// The last polygon added was a number plate on an end (dir 1 front, -1 rear): give it the 0..1
+// square, reading left to right as seen from that end (the shader picks the tile).
+function plateUV(M, dir) {
+  const n = M.count, xs = [], ys = [];
+  for (let k = n - 4; k < n; k++) { xs.push(M.p[k * 3]); ys.push(M.p[k * 3 + 1]); }
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  for (let k = 0; k < 4; k++) {
+    const u = (xs[k] - x0) / (x1 - x0);
+    M.uv[(n - 4 + k) * 2] = dir > 0 ? u : 1 - u;
+    M.uv[(n - 4 + k) * 2 + 1] = (ys[k] - y0) / (y1 - y0);
+  }
 }
 
 function rearDetails(M, S, sec) {
@@ -640,7 +646,7 @@ function rearDetails(M, S, sec) {
     onEnd(M, rect(-bx, by0, bx, by1), zz(1), -1, kind === 'tall' && S.kind === 'pickup' ? FIN.satin : FIN.black);
     const py = Math.max(by1 + 0.06, ty0 - 0.1);
     onEnd(M, rect(-0.26, py, 0.26, py + 0.112), zz(2), -1, FIN.plate);
-    plateUV(M);
+    plateUV(M, -1);
     if (kind === 'van' || kind === 'armored') {
       // twin rear doors: a shut line down the middle, windows (none on the armoured truck), handles
       const dy1 = y1 - 0.12, dy0 = by1 + 0.04;
@@ -668,13 +674,14 @@ function rearDetails(M, S, sec) {
   }
   if (kind !== 'family' || S.kind === 'taxi' || S.kind === 'police') {
     // a light bar right across
+    // (in two halves, so each side's lamps can break on their own)
     const by = kind === 'hatch' ? ty1 - 0.03 : ty1 - 0.022;
-    onEnd(M, rect(-xi + 0.01, by - 0.02, xi - 0.01, by), zz(1), -1, kind === 'family' ? FIN.chrome : FIN.tail);
+    both(M, rect(0.005, by - 0.02, xi - 0.01, by), zz(1), -1, kind === 'family' ? FIN.chrome : FIN.tail);
   }
   // plate, then the bumper's black lower edge (a diffuser on sporty cars), exhausts
   const py = kind === 'super' ? ty0 - 0.2 : kind === 'sport' ? ty0 - 0.16 : ty0 - 0.15;
-  if (kind !== 'super') { onEnd(M, rect(-0.26, py, 0.26, py + 0.112), zz(2), -1, FIN.plate); plateUV(M); }
-  else { onEnd(M, rect(-0.26, py + 0.04, 0.26, py + 0.152), zz(2), -1, FIN.plate); plateUV(M); }
+  if (kind !== 'super') { onEnd(M, rect(-0.26, py, 0.26, py + 0.112), zz(2), -1, FIN.plate); plateUV(M, -1); }
+  else { onEnd(M, rect(-0.26, py + 0.04, 0.26, py + 0.152), zz(2), -1, FIN.plate); plateUV(M, -1); }
   const dx = capX(sec, y0 + 0.08) - 0.08;
   onEnd(M, [[-dx, y0 + 0.012], [dx, y0 + 0.012], [dx - 0.04, y0 + (kind === 'family' || kind === 'hatch' ? 0.08 : 0.13)], [-dx + 0.04, y0 + (kind === 'family' || kind === 'hatch' ? 0.08 : 0.13)]], zz(1), -1, kind === 'family' || kind === 'hatch' ? FIN.black : FIN.carbon);
   const ex = kind === 'super' ? [0.12, -0.12] : kind === 'sport' ? [0.5, 0.38, -0.38, -0.5] : [-0.5];
@@ -689,7 +696,7 @@ function sideDetails(M, S) {
     const fl = (pts) => (sx > 0 ? pts : pts.map((p) => [-p[0], p[1], p[2]]).reverse());
     // mirror: a housing on a black foot at the front of the side glass
     const zm = S.mirror, sec = section(S, zm), yb = sec.yShoulder + 0.05, x0 = sec.xSh - 0.02;
-    const hz0 = zm - 0.15, hz1 = zm - 0.02, hy0 = yb + 0.015, hy1 = yb + 0.13, hx0 = x0 + 0.06, hx1 = x0 + 0.24;
+    const hz0 = zm - 0.13, hz1 = zm - 0.02, hy0 = yb + 0.015, hy1 = yb + 0.11, hx0 = x0 + 0.05, hx1 = x0 + 0.2;
     const mbox = (x0b, x1b, y0b, y1b, z0b, z1b, f) => {
       const corners = [[x0b, y0b, z1b], [x1b, y0b, z1b - 0.03], [x1b, y1b, z1b - 0.03], [x0b, y1b, z1b]];
       M.poly(fl(corners), f); // front (faces +z, a little out)
