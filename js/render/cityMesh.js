@@ -107,8 +107,10 @@ export function buildCityMeshes(city, scene) {
   // Water: one big plane with a slowly drifting texture.
   const wt = waterTexture();
   wt.repeat.set(400, 400);
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(8000, 8000), new THREE.MeshPhongMaterial({
-    color: 0x3f7f9c, map: wt, shininess: 80, specular: 0x557788,
+  // the sea reflects the sky (scene.environment, baked in scene.js): bright at a glancing angle,
+  // deep blue-green looking down into it
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(8000, 8000), new THREE.MeshStandardMaterial({
+    color: 0x1f6585, map: wt, roughness: 0.12, metalness: 0.1, envMapIntensity: 0.9,
   }));
   water.rotation.x = -Math.PI / 2;
   water.position.y = WATER_Y;

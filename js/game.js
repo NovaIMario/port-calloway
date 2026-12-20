@@ -923,6 +923,7 @@ export class Game {
     const wx = this.weather, sky = this.sky;
     Object.assign(sky, { cloud: wx.cloud, rain: wx.rain, fog: wx.fog, wind: wx.wind, flash: wx.flash, time: w.time, strikes: wx.strikes });
     const env = this.gfx.setTime(w.tod, p, sky);
+    this.gfx.refreshEnv?.();
     // windows, street lamps and headlights come on after dark, and on a dark enough day
     const lit = Math.max(env.night, smoothstep(0.3, 0.9, env.gloom));
     for (const m of this.meshes.night) m.emissiveIntensity = lit * lit * 1.0;

@@ -84,6 +84,22 @@ export function createScene(canvas) {
   sky.renderOrder = -1;
   scene.add(sky);
 
+  // Sky reflections: every so often the sky (sun, clouds and all) is baked into a blurred
+  // environment map, so shiny things - the sea, car paint, glass - reflect the sky they're under.
+  const envScene = new THREE.Scene();
+  envScene.add(new THREE.Mesh(sky.geometry, sky.material));
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  let envRT = null, envAt = -1e9;
+  function refreshEnv(force = false) {
+    const now = performance.now();
+    if (!force && now - envAt < 2500) return;
+    envAt = now;
+    const rt = pmrem.fromScene(envScene, 0.02, 1, 4000);
+    scene.environment = rt.texture;
+    envRT?.dispose();
+    envRT = rt;
+  }
+
   const starGeo = new THREE.BufferGeometry();
   const pts = [];
   for (let i = 0; i < 1600; i++) {
@@ -177,5 +193,5 @@ export function createScene(canvas) {
   }
   window.addEventListener('resize', resize);
   resize();
-  return { renderer, scene, camera, sun, hemi, head, setTime, resize, env };
+  return { renderer, scene, camera, sun, hemi, head, setTime, resize, env, refreshEnv };
 }
