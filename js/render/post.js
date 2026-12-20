@@ -15,12 +15,14 @@ const Grade = {
     sat: { value: 1.1 },
     contrast: { value: 1.05 },
     vignette: { value: 0.25 },
+    mono: { value: 0 },                                   // knocked out: the colour drains away
+    monoTint: { value: new THREE.Vector3(1.0, 0.92, 0.9) },
     warm: { value: new THREE.Vector3(1.02, 1.0, 0.97) }, // highlights
     cool: { value: new THREE.Vector3(0.98, 1.0, 1.03) }, // shadows
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float sat, contrast, vignette; uniform vec3 warm, cool; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float sat, contrast, vignette, mono; uniform vec3 warm, cool, monoTint; varying vec2 vUv;
     void main(){
       vec4 c = texture2D(tDiffuse, vUv);
       vec3 x = c.rgb;
@@ -30,6 +32,7 @@ const Grade = {
       x = clamp((x - 0.5) * contrast + 0.5, 0.0, 1.0);                // contrast (display space)
       vec2 d = (vUv - 0.5) * vec2(1.0, 0.8);
       x *= 1.0 - vignette * smoothstep(0.12, 0.5, dot(d, d));         // vignette, corners only
+      x = mix(x, vec3(dot(x, vec3(0.3, 0.55, 0.15))) * monoTint * 0.85, mono);
       gl_FragColor = vec4(x, c.a);
     }`,
 };
@@ -62,6 +65,9 @@ export class Post {
     u.vignette.value = 0.22 + 0.1 * night;
     u.sat.value = 1.1 + 0.06 * night;
   }
+
+  // 0..1: how far the picture has drained to grey (the player is down)
+  knockout(k) { this.grade.uniforms.mono.value = k; this.grade.uniforms.vignette.value += 0.35 * k; }
 
   setSize(w, h) {
     this.composer.setSize(w, h);

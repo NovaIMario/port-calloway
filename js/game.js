@@ -275,6 +275,8 @@ export class Game {
     const w = this.world, p = w.player;
     w.cameraYaw = this.rig.yaw;
     this.device = c.device;
+    // going down: a moment of slow motion while the colour drains, then back to normal speed
+    this.timeScale = this.respawn > 1.8 ? 0.35 : 1;
     if (this.respawn > 0) {
       this.respawn -= dt;
       c = { ...c, throttle: 0, brake: 0, steer: 0, moveX: 0, moveY: 0, enter: false, jump: false, fire: false, fireHit: false, aim: false };
@@ -931,6 +933,7 @@ export class Game {
     this.props.pools.opacity = lit * 0.2; // faint: the glow pass spreads it
     this.lampLights(lit);
     this.post?.update(env.night, env.gloom);
+    this.post?.knockout(this.respawn > 0 ? Math.min(1, (2.6 - this.respawn) * 2.5) * Math.min(1, this.respawn * 3) : 0);
     this.meshes.neon?.update(lit, w.time, wx.wet);
     this.meshes.billboards?.update(lit);
     this.meshes.beach?.update(w.time, env.night);

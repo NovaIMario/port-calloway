@@ -122,7 +122,7 @@ async function boot() {
     }
     const live = running && !paused && !mapOpen && !inShop;
     if (live) {
-      acc += dt;
+      acc += dt * (game.timeScale ?? 1); // slow motion when the player goes down
       let steps = 0;
       while (acc >= STEP && steps < 5) {
         game.update(STEP, c);
