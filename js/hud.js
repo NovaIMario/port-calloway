@@ -64,6 +64,27 @@ export function renderCityMap(city) {
   return { canvas: c, ...MAP };
 }
 
+// The GPS route and waypoint: violet, so they never pass for a job's yellow or a target's red.
+const GPS_LINE = '#d04dff', GPS_EDGE = 'rgba(40, 0, 60, 0.75)';
+function strokeRoute(g, pts, ox, oz, k, width) {
+  g.beginPath();
+  pts.forEach((q, i) => (i ? g.lineTo : g.moveTo).call(g, (q.x - ox) * k, (q.z - oz) * k));
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  g.strokeStyle = GPS_EDGE; g.lineWidth = width * 1.8; g.stroke();
+  g.strokeStyle = GPS_LINE; g.lineWidth = width; g.stroke();
+}
+// A map pin, its point at (x, y), r is its head's radius.
+function drawPin(g, x, y, r) {
+  g.beginPath();
+  g.moveTo(x, y);
+  g.bezierCurveTo(x - r * 0.4, y - r * 1.2, x - r, y - r * 1.5, x - r, y - r * 2.1);
+  g.arc(x, y - r * 2.1, r, Math.PI, 0);
+  g.bezierCurveTo(x + r, y - r * 1.5, x + r * 0.4, y - r * 1.2, x, y);
+  g.fillStyle = GPS_LINE; g.fill();
+  g.strokeStyle = '#111'; g.lineWidth = Math.max(1.5, r * 0.25); g.stroke();
+  g.beginPath(); g.arc(x, y - r * 2.1, r * 0.38, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
+}
+
 const BLIP = { mission: '#f2c230', target: '#ff5a4f', police: '#4f8cff', poi: '#ffffff', stunt: '#f2c230', friend: '#4fd18b', air: '#7fd3ff', boat: '#3fd0c9', witness: '#ff6b7f', clue: '#7fd3ff', ...SHOP_COLORS };
 
 export class Hud {
@@ -237,7 +258,7 @@ export class Hud {
     if (extra.timer != null) { $('timer').hidden = false; $('timer').textContent = fmtTime(extra.timer); $('timer').classList.toggle('low', extra.timer < 10); }
     else $('timer').hidden = true;
     this.search = extra.search ?? null;
-    this.drawMini(world, extra.blips || [], extra.yaw ?? p.h);
+    this.drawMini(world, extra.blips || [], extra.yaw ?? p.h, extra.gps);
   }
 
   queue(list, id, fmt, dt) {
@@ -250,7 +271,7 @@ export class Hud {
     if (s.seconds <= 0) list.shift();
   }
 
-  drawMini(world, blips, yaw) {
+  drawMini(world, blips, yaw, gps) {
     const g = this.mg, W = this.mini.width, H = this.mini.height, p = world.player;
     const scale = (p.vehicle ? 0.42 - Math.min(0.17, p.vehicle.speed * 0.004) : 0.6) * (W / 180);
     g.save();
@@ -269,6 +290,8 @@ export class Hud {
       g.fillStyle = `rgba(79, 140, 255, ${0.12 + pulse * 0.08})`; g.fill();
       g.strokeStyle = 'rgba(79, 140, 255, 0.85)'; g.lineWidth = 2 / scale; g.setLineDash([6 / scale, 4 / scale]); g.stroke(); g.setLineDash([]);
     }
+    // the GPS route, under the blips
+    if (gps?.ahead?.length > 1) strokeRoute(g, gps.ahead, p.x, p.z, 1, 5 / scale);
     for (const b of blips) {
       const dx = b.x - p.x, dz = b.z - p.z;
       const max = (W / 2 - 10) / scale;
@@ -285,6 +308,17 @@ export class Hud {
       g.fill(); g.stroke();
     }
     g.restore();
+    // the waypoint: a pin standing upright, held at the rim when it is off the map
+    const wp = gps?.waypoint;
+    if (wp) {
+      const dx = wp.x - p.x, dz = wp.z - p.z, d = Math.hypot(dx, dz) * scale, max = W / 2 - 12 * W / 180;
+      const k = d > max ? max / d : 1;
+      const a = Math.PI + yaw, ca = Math.cos(a), sa = Math.sin(a);
+      // the same turn the map got, done by hand so the pin stays upright
+      const sx = (dx * ca - dz * sa) * scale * k, sy = (dx * sa + dz * ca) * scale * k;
+      const u = W / 180; // at the top edge, keep the pin's head on the map
+      drawPin(g, W / 2 + sx, Math.max(H / 2 + sy, 20 * u), 5.5 * u);
+    }
     // the player arrow always points up
     g.save();
     g.translate(W / 2, H / 2);
@@ -295,7 +329,7 @@ export class Hud {
     g.restore();
   }
 
-  drawBigMap(world, blips) {
+  drawBigMap(world, blips, gps) {
     const c = this.big, g = c.getContext('2d');
     const W = c.width = c.clientWidth * devicePixelRatio, H = c.height = c.clientHeight * devicePixelRatio;
     const m = this.map;
@@ -304,6 +338,7 @@ export class Hud {
     g.fillStyle = '#2f6a86'; g.fillRect(0, 0, W, H);
     g.drawImage(m.canvas, ox, oy, m.canvas.width * s, m.canvas.height * s);
     const P = (x, z) => [ox + (x - m.x0) * s, oy + (z - m.z0) * s];
+    this.bigView = { ox, oy, s };
     g.font = `600 ${Math.round(13 * devicePixelRatio)}px system-ui, sans-serif`;
     g.textAlign = 'center';
     const labels = [
@@ -315,6 +350,12 @@ export class Hud {
       const [px, py] = P(x, z);
       g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.fillStyle = '#fff';
       g.strokeText(DISTRICT_NAMES[k], px, py); g.fillText(DISTRICT_NAMES[k], px, py);
+    }
+    // the GPS route, under the blips
+    if (gps?.waypoint && gps.ahead?.length > 1) {
+      g.save(); g.translate(ox, oy);
+      strokeRoute(g, gps.ahead, m.x0, m.z0, s, 4 * devicePixelRatio);
+      g.restore();
     }
     for (const b of blips) {
       const [px, py] = P(b.x, b.z);
@@ -328,12 +369,23 @@ export class Hud {
       const ly = py - (b.shop ? 15 : 12) * devicePixelRatio;
       if (b.label) { g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,0.7)'; g.lineWidth = 4; g.strokeText(b.label, px, ly); g.fillText(b.label, px, ly); }
     }
+    // the GPS waypoint's pin, over everything but you
+    if (gps?.waypoint) { const [wx, wy] = P(gps.waypoint.x, gps.waypoint.z); drawPin(g, wx, wy, 7 * devicePixelRatio); }
     const p = world.player, [px, py] = P(p.x, p.z);
     g.save(); g.translate(px, py); g.rotate(Math.PI - p.h);
     g.fillStyle = '#fff'; g.strokeStyle = '#111'; g.lineWidth = 2;
     const k = devicePixelRatio;
     g.beginPath(); g.moveTo(0, -11 * k); g.lineTo(7 * k, 8 * k); g.lineTo(0, 4 * k); g.lineTo(-7 * k, 8 * k); g.closePath(); g.fill(); g.stroke();
     g.restore();
+  }
+
+  // Where a click on the full map lands in the world (event client coordinates), or null.
+  bigMapPoint(clientX, clientY) {
+    const v = this.bigView;
+    if (!v) return null;
+    const r = this.big.getBoundingClientRect();
+    const cx = (clientX - r.left) * (this.big.width / r.width), cy = (clientY - r.top) * (this.big.height / r.height);
+    return { x: this.map.x0 + (cx - v.ox) / v.s, z: this.map.z0 + (cy - v.oy) / v.s, perPx: devicePixelRatio / v.s };
   }
 }
 
