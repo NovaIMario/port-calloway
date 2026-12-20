@@ -108,7 +108,7 @@ export function createScene(canvas) {
     pts.push(Math.cos(u) * Math.sqrt(1 - v * v) * r, v * r, Math.sin(u) * Math.sqrt(1 - v * v) * r);
   }
   starGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
+  const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
   const stars = new THREE.Points(starGeo, starMat);
   scene.add(stars);
 
