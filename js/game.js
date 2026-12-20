@@ -25,6 +25,8 @@ import { Taxi } from './taxi.js';
 import { Effects } from './render/effects.js';
 import { Markers } from './render/markers.js';
 import { Searchlight } from './render/searchlight.js';
+import { WaypointBeam } from './render/waypoint.js';
+import { Gps } from './gps.js';
 import { GameAudio } from './audio.js';
 import { heightAt, rampHeight } from './citygen.js';
 import { MODELS } from './physics.js';
@@ -91,6 +93,8 @@ export class Game {
     this.effects = new Effects(gfx.scene);
     this.markers = new Markers(gfx.scene);
     this.searchlight = new Searchlight(gfx.scene);
+    this.gps = new Gps(world.city);               // the waypoint set on the map, and the way there
+    this.waypointBeam = new WaypointBeam(gfx.scene);
     this.weatherView = new WeatherView(gfx.scene);
     this.birdView = new BirdView(gfx.scene);
     this.sky = { cloud: 0, rain: 0, fog: 0, wind: 0, flash: 0, time: 0, strikes: [] };
@@ -301,6 +305,7 @@ export class Game {
     this.gullCries(dt);
     this.jobs.update(dt);
     this.missions.update(dt);
+    if (this.gps.update(dt, p) === 'arrived') this.hud.notice('You have reached your waypoint.', 3);
     d.update(dt);
     this.ambientFires();
     this.record.wanted = Math.max(this.record.wanted, this.police.level);
@@ -959,6 +964,7 @@ export class Game {
     const beacons = this.missions.active ? [] : this.missions.available().filter((m) => m.giver).map((m) => ({ ...this.jobs.point(m.start), letter: m.letter ?? m.giver[0] }));
     this.markers.setBeacons(beacons, w.time, ground);
     this.markers.setShops(w.city.shops, w.time, ground, p, (s) => this.shopClosed(s));
+    this.waypointBeam.update(this.gps.waypoint, w.time, ground);
     this.pickupView?.update(w.pickups, w.time, p);
     this.projectileView?.update(w.projectiles, w.time);
     this.audio.update(dt, w, this.police, env);
@@ -977,6 +983,7 @@ export class Game {
         target: this.targetMark(),
         weather: this.weatherBadge(env),
         calls: this.callMarks(),
+        gps: this.gps,
       });
     }
   }

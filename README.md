@@ -51,6 +51,7 @@ Everything is original and generated in code: the city, the cars, the people, th
 - **Birds.** Gulls wheel over the harbour, the piers and the beach, and sit on roofs and the water. Pigeons strut about the park and the Old Town. Walk up to them or fire a gun and they take off. They sit out the night and heavy rain.
 - **Three radio stations** that compose music as you drive (pop, lo-fi and house), plus synthesised engines, tyre screech, sirens, crashes, rain, thunder and gulls.
 - A minimap and a full city map showing shops, your cars, the boats and anyone phoning the police. Your money, guns, cars and clothes are autosaved. Gamepads and touch screens are supported.
+- **GPS.** Click anywhere on the full map to drop a waypoint: the shortest way there by road is drawn in violet on the minimap and the map, recalculated if you stray, and a pillar of light marks the spot in the city until you arrive.
 
 ## Controls
 
@@ -73,6 +74,7 @@ Everything is original and generated in code: the city, the cars, the people, th
 | F / Enter / Space | in a scene: skip a line. On foot near a clue: take a closer look |
 | M | map |
 | O | photo mode (free camera, filters, saves a PNG; O or Esc to leave) |
+| Click / right-click on the map | set a GPS waypoint / clear it (click the waypoint again to clear it too) |
 | Esc | pause, or leave a shop |
 
 **Flying.**
@@ -118,7 +120,7 @@ Let go of everything and the helicopter hovers; the plane keeps flying at cruise
 node --test
 ```
 
-There are 101 tests. They cover:
+There are 120 tests. They cover:
 
 - city generation: connectivity, no overlaps, places next to roads
 - driving physics, including grip and braking on wet roads
@@ -137,6 +139,7 @@ There are 101 tests. They cover:
 - Halloran's gunmen shooting and going down, and cut-scene shots keeping to one side of the conversation
 - greeting and taunting passers-by, bag snatches and muggings
 - the police search area: losing them faster outside it
+- the GPS: shortest routes along connected roads and over the bridges, no route when the roads don't join, rerouting when you stray and arriving
 
 CI runs them on every push, then deploys the game to GitHub Pages.
 

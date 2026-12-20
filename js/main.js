@@ -128,6 +128,15 @@ async function boot() {
   let showFps = false, fpsFrames = 0, fpsSince = performance.now();
   $('showfps').onchange = (e) => { showFps = e.target.checked; $('fps').hidden = !showFps; fpsFrames = 0; fpsSince = performance.now(); };
   setupTouch(input);
+  // the full map: click to set a GPS waypoint, click it again (or right-click) to clear it
+  const drawMap = () => hud.drawBigMap(world, game.blips(true), game.gps);
+  $('bigmap').addEventListener('click', (e) => {
+    const q = hud.bigMapPoint(e.clientX, e.clientY);
+    if (!q) return;
+    game.gps.toggleAt(q.x, q.z, world.player, Math.max(12, q.perPx * 22));
+    drawMap();
+  });
+  $('bigmap').addEventListener('contextmenu', (e) => { e.preventDefault(); game.gps.clear(); drawMap(); });
 
   const STEP = 1 / 60;
   let acc = 0, last = performance.now(), lastMode = '';
@@ -162,7 +171,8 @@ async function boot() {
       if ((c.map || (c.pause && mapOpen)) && !paused) {
         mapOpen = !mapOpen;
         $('mapview').hidden = !mapOpen;
-        if (mapOpen) hud.drawBigMap(world, game.blips(true));
+        if (mapOpen) { document.exitPointerLock?.(); drawMap(); } // the cursor is free to set a waypoint
+        else { input.requestLock(); canvas.focus(); }
       }
     }
     const live = running && !paused && !mapOpen && !inShop && !photo.active;
