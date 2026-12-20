@@ -13,6 +13,7 @@ import { BirdView } from './render/birds.js';
 import { BeachLife } from './beachlife.js';
 import { BeachView } from './render/beachlife.js';
 import { setSea } from './render/boats.js';
+import { setCarLights } from './render/vehicles.js';
 import { WATER_Y } from './city.js';
 import { Combat, WEAPONS, GUNS, ARMS, blast } from './combat.js';
 import { shopItems, purchase } from './shops.js';
@@ -974,6 +975,7 @@ export class Game {
     this.meshes.clutter?.update(lit);
     for (const m of this.meshes.signs || []) m.color.setScalar(1 + lit * 0.9);
     this.headlights(lit);
+    setCarLights(lit);
     this.wetLook(wx.wet);
     this.weatherView.update(sky, this.gfx.camera.position, w.time, env.night);
     setSea(wx.wind);

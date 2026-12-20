@@ -5,7 +5,7 @@ import { createScene } from './render/scene.js';
 import { Post } from './render/post.js';
 import { buildCityMeshes } from './render/cityMesh.js';
 import { buildProps } from './render/props.js';
-import { createVehicleMesh, updateVehicleMesh } from './render/vehicles.js';
+import { createVehicleMesh, updateVehicleMesh, setCarQuality } from './render/vehicles.js';
 import { setPlayerLook } from './render/boats.js';
 import { CrowdRenderer, PlayerView } from './render/people.js';
 import { PickupView } from './render/pickups.js';
@@ -126,6 +126,7 @@ async function boot() {
     gfx.setShadowSize(P.shadowMap);
     game.lampCount = P.lamps;
     gfx.setEnvEvery(P.envEvery);
+    setCarQuality(l);
   };
   const tuner = new AutoTuner('high');
   const cap = (s) => s[0].toUpperCase() + s.slice(1);

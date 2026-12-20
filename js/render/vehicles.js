@@ -20,9 +20,9 @@ export const CAR_COLORS = [0xc8ccd2, 0x2b2f36, 0xf2f2ef, 0x9c1f24, 0x1f4e8c, 0x5
 let litSet = false;
 export function setCarLights(lit) { carUniforms.uLit.value = Math.max(0, Math.min(1, lit)); litSet = true; }
 // Quality: 'low' | 'medium' | 'high'. Lower levels draw fewer cars in the distance, drop the
-// wheels of far cars, and (low) the soft shadows under the cars and the headlight pools.
+// wheels of far cars, and (low, which has no sun shadows) the headlight pools.
 const QUALITY = {
-  low: { far: 240, wheelFar: 70, blobs: false, pools: false },
+  low: { far: 240, wheelFar: 70, blobs: true, pools: false },
   medium: { far: 360, wheelFar: 130, blobs: true, pools: true },
   high: { far: 520, wheelFar: 220, blobs: true, pools: true },
 };

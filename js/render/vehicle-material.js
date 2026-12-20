@@ -43,7 +43,7 @@ vec3 lampLight(float id, vec3 p) {
   float run = iState.x, brk = iState.y, rev = iState.z, flags = iState.w, lit = uLit;
   float t = uTime + iInfo.z * 5.37;
   vec3 e = vec3(0.0);
-  if (id < 1.5) e = vec3(1.0, 0.93, 0.82) * run * (0.3 + 7.5 * lit);
+  if (id < 1.5) e = vec3(1.0, 0.93, 0.82) * run * (0.3 + 5.0 * lit);
   else if (id < 2.5) e = vec3(0.9, 0.94, 1.0) * run * (2.4 + 1.6 * lit);
   else if (id < 3.5) e = vec3(1.0, 0.035, 0.02) * (run * (0.6 + 4.8 * lit) + brk * 11.0);
   else if (id < 4.5) e = vec3(1.0, 0.035, 0.02) * brk * 13.0;
