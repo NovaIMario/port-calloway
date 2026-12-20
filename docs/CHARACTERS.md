@@ -54,7 +54,7 @@ set the fields explicitly (`js/cast.js` has every named character).
 | `beard` | 0 none, 1 stubble, 2 full, 3 moustache | in the hair colour |
 | `glasses` | 0 none, 1 clear, 2 dark | |
 | `hat`, `hatColor` | `null` `cap` `beanie` `trilby` `police` | a person with `cop: true` and no `hat` wears the police cap |
-| `top` | `tee` `shirt` `jacket` `hoodie` `coat` `vest` `overalls` `dress` | the outer layer; `coat` reaches the knees, `jacket` is open at the front |
+| `top` | `tee` `shirt` `jacket` `hoodie` `coat` `vest` `overalls` `dress` `bare` `swim` | the outer layer; `coat` reaches the knees, `jacket` is open at the front; `bare` is a bare chest, `swim` a swimsuit (bare arms and legs); shoes the colour of the skin are bare feet |
 | `inner` | colour | what shows under an open jacket, coat or vest |
 | `tie` | 0 or colour | |
 | `accent` | colour | trim: collar, cuffs, a stripe, a badge (the player's outfits set it) |
@@ -87,7 +87,7 @@ New:
 |---|---|
 | `reloadT`, `reloadDur` | reloading: seconds left and the reload's full length. Animate it: the gun comes down and tilts, the other hand goes to it (a magazine for pistol, SMG and carbine; shells for the shotgun; the bolt for the sniper rifle; a rocket for the launcher), and the gun comes back up as `reloadT` reaches 0 |
 | `talk` | 0..1: speaking. Small head movements and hand gestures, varied with `t` |
-| `pose` | `crossed` (arms folded), `hips` (hands on hips), `kneel` (one knee down, looking at the ground), `sit` (on something 0.45 m high), `point` (gun arm pointing ahead), or unset |
+| `pose` | `crossed` (arms folded), `hips` (hands on hips), `kneel` (one knee down, looking at the ground), `sit` (on something 0.45 m high), `point` (gun arm pointing ahead), and on the beach `lie` (on the back), `prone` (face down), `recline` (on a lounger: y is the seat) and `ground` (sat on the sand, leaning back on the hands), or unset |
 | `headYaw` | the head turned by this much (radians, about ±1.2) relative to the body |
 | `gang` | one of Halloran's men (no special drawing needed) |
 
