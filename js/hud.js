@@ -3,12 +3,14 @@
 import { LAND, CANAL, PIERS, POND, HALF_ROAD, N, line, DISTRICT_NAMES, isWater } from './city.js';
 import { SURFACE_COLORS } from './render/cityMesh.js';
 import { SHOP_COLORS, shopGlyph } from './render/markers.js';
+import { subtitleSeconds, SubtitleFilter, placeLabels } from './hudlogic.js';
 
 const $ = (id) => document.getElementById(id);
 
 // Weapon silhouettes for the HUD, in a 64 x 24 box.
 export const WEAPON_ICONS = {
-  fist: 'M22 6h16a4 4 0 0 1 4 4v6a6 6 0 0 1-6 6H26a6 6 0 0 1-6-6V9a3 3 0 0 1 2-3zM26 6v6M31 6v6M36 6v6',
+  // a clenched fist seen from the front: four knuckles over a palm, a thumb across them (the creases are FIST_LINES)
+  fist: 'M12 12a4.5 4.5 0 0 1 9 0v1h-9zM22 10.5a4.5 4.5 0 0 1 9 0V13h-9zM32 10.5a4.5 4.5 0 0 1 9 0V13h-9zM42 12a4.5 4.5 0 0 1 9 0v1h-9zM11 12h41v5a6 6 0 0 1-6 6H17a6 6 0 0 1-6-6z',
   pistol: 'M12 6h34v7H30l-3 10h-8l3-10H12z',
   smg: 'M8 7h38v7h-8v4l2 5h-5l-3-9h-6l-3 7h-6l3-7H8zM46 9h8v3h-8z',
   shotgun: 'M2 9h18v4l-7 7H3zM20 7h40v4H20zM30 11h16v5H30z',
@@ -28,6 +30,7 @@ export const WEATHER_ICONS = {
   storm: CLOUD + 'M13.5 15.5l-3 4h3.5l-2.5 4',
   fog: 'M4 8h16M3 12h18M6 16h12M8 20h8',
 };
+export const FIST_LINES = 'M21.5 8v6M31.5 8v6M41.5 8v6M14 17.5h34';
 const PHONE = 'M7 3h3l1.5 4.5-2 1.5a11 11 0 0 0 5.5 5.5l1.5-2L21 14v3a2 2 0 0 1-2 2A16 16 0 0 1 5 5a2 2 0 0 1 2-2z';
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 const MAP = { x0: LAND.x0 - 60, z0: LAND.z0 - 60, x1: LAND.x1 + 60, z1: 660, s: 1 };
@@ -66,12 +69,14 @@ export function renderCityMap(city) {
 
 // The GPS route and waypoint: violet, so they never pass for a job's yellow or a target's red.
 const GPS_LINE = '#d04dff', GPS_EDGE = 'rgba(40, 0, 60, 0.75)';
-function strokeRoute(g, pts, ox, oz, k, width) {
+// The route to the current objective is yellow, like a job's markers; a waypoint's is violet.
+const OBJ_LINE = '#ffd23a', OBJ_EDGE = 'rgba(70, 40, 0, 0.8)';
+function strokeRoute(g, pts, ox, oz, k, width, line = GPS_LINE, edge = GPS_EDGE) {
   g.beginPath();
   pts.forEach((q, i) => (i ? g.lineTo : g.moveTo).call(g, (q.x - ox) * k, (q.z - oz) * k));
   g.lineJoin = 'round'; g.lineCap = 'round';
-  g.strokeStyle = GPS_EDGE; g.lineWidth = width * 1.8; g.stroke();
-  g.strokeStyle = GPS_LINE; g.lineWidth = width; g.stroke();
+  g.strokeStyle = edge; g.lineWidth = width * 1.8; g.stroke();
+  g.strokeStyle = line; g.lineWidth = width; g.stroke();
 }
 // A map pin, its point at (x, y), r is its head's radius.
 function drawPin(g, x, y, r) {
@@ -96,6 +101,7 @@ export class Hud {
     this.big = $('bigmap');
     this.notices = [];
     this.subs = [];
+    this.said = new SubtitleFilter(45); // so a trigger firing again cannot repeat a line
     this.bannerTime = 0;
     this.lastHeat = -1;
     this.lastCash = null;
@@ -162,7 +168,7 @@ export class Hud {
     if (!w) return;
     if (this.lastWeapon !== w.id) {
       this.lastWeapon = w.id;
-      $('weapon-icon').innerHTML = `<path d="${WEAPON_ICONS[w.id]}"${w.id === 'fist' ? ' fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"' : ''}/>`;
+      $('weapon-icon').innerHTML = `<path d="${WEAPON_ICONS[w.id]}"/>` + (w.id === 'fist' ? `<path d="${FIST_LINES}" fill="none" stroke="#000" stroke-opacity="0.55" stroke-width="1.6" stroke-linecap="round"/>` : '');
       $('weapon-name').textContent = w.name;
       el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap');
     }
@@ -194,13 +200,17 @@ export class Hud {
     this.bannerTime = seconds;
   }
 
-  subtitle(who, text, seconds = 4) { this.subs.push({ who, text, seconds }); }
+  subtitle(who, text, seconds = 4) {
+    if (!this.said.allow(who, text)) return;
+    this.subs.push({ who, text, seconds: subtitleSeconds(text, seconds) });
+  }
   notice(text, seconds = 3) { this.notices.push({ text, seconds }); }
 
   update(dt, world, extra) {
     const p = world.player;
     const v = p.vehicle;
     // money counts up rather than jumping
+    this.said.tick(dt);
     this.cashShown += (p.cash - this.cashShown) * Math.min(1, dt * 6);
     if (Math.abs(p.cash - this.cashShown) < 1) this.cashShown = p.cash;
     $('cash').textContent = '$' + Math.round(this.cashShown).toLocaleString('en-GB');
@@ -258,7 +268,7 @@ export class Hud {
     if (extra.timer != null) { $('timer').hidden = false; $('timer').textContent = fmtTime(extra.timer); $('timer').classList.toggle('low', extra.timer < 10); }
     else $('timer').hidden = true;
     this.search = extra.search ?? null;
-    this.drawMini(world, extra.blips || [], extra.yaw ?? p.h, extra.gps);
+    this.drawMini(world, extra.blips || [], extra.yaw ?? p.h, extra.gps, extra.questGps);
   }
 
   queue(list, id, fmt, dt) {
@@ -271,7 +281,7 @@ export class Hud {
     if (s.seconds <= 0) list.shift();
   }
 
-  drawMini(world, blips, yaw, gps) {
+  drawMini(world, blips, yaw, gps, quest) {
     const g = this.mg, W = this.mini.width, H = this.mini.height, p = world.player;
     const scale = (p.vehicle ? 0.42 - Math.min(0.17, p.vehicle.speed * 0.004) : 0.6) * (W / 180);
     g.save();
@@ -291,7 +301,10 @@ export class Hud {
       g.strokeStyle = 'rgba(79, 140, 255, 0.85)'; g.lineWidth = 2 / scale; g.setLineDash([6 / scale, 4 / scale]); g.stroke(); g.setLineDash([]);
     }
     // the GPS route, under the blips
-    if (gps?.ahead?.length > 1) strokeRoute(g, gps.ahead, p.x, p.z, 1, 5 / scale);
+    // (a waypoint the player set wins over the route to the job's objective)
+    if (gps?.waypoint && gps.ahead?.length > 1) strokeRoute(g, gps.ahead, p.x, p.z, 1, 5 / scale);
+    else if (quest?.waypoint && quest.ahead?.length > 1) strokeRoute(g, quest.ahead, p.x, p.z, 1, 5 / scale, OBJ_LINE, OBJ_EDGE);
+    const pulse = 0.5 + 0.5 * Math.sin(this.clock * 6);
     for (const b of blips) {
       const dx = b.x - p.x, dz = b.z - p.z;
       const max = (W / 2 - 10) / scale;
@@ -304,8 +317,12 @@ export class Hud {
       g.lineWidth = 2 / scale;
       g.beginPath();
       if (b.shop) { const r = 6 / scale; g.roundRect(dx * k - r, dz * k - r, r * 2, r * 2, r * 0.4); }
-      else g.arc(dx * k, dz * k, (b.big ? 7 : b.small ? 3.5 : 5) / scale, 0, Math.PI * 2);
+      else g.arc(dx * k, dz * k, (b.obj ? 8 + 2.5 * pulse : b.big ? 7 : b.small ? 3.5 : 5) / scale, 0, Math.PI * 2);
       g.fill(); g.stroke();
+      if (b.obj) { // the current objective: a ring that swells and fades
+        g.beginPath(); g.arc(dx * k, dz * k, (9 + 9 * ((this.clock * 1.2) % 1)) / scale, 0, Math.PI * 2);
+        g.strokeStyle = `rgba(255, 255, 255, ${0.8 - 0.8 * ((this.clock * 1.2) % 1)})`; g.lineWidth = 2.5 / scale; g.stroke();
+      }
     }
     g.restore();
     // the waypoint: a pin standing upright, held at the rim when it is off the map
@@ -329,9 +346,10 @@ export class Hud {
     g.restore();
   }
 
-  drawBigMap(world, blips, gps) {
+  drawBigMap(world, blips, gps, quest) {
     const c = this.big, g = c.getContext('2d');
-    const W = c.width = c.clientWidth * devicePixelRatio, H = c.height = c.clientHeight * devicePixelRatio;
+    const dpr = devicePixelRatio;
+    const W = c.width = c.clientWidth * dpr, H = c.height = c.clientHeight * dpr;
     const m = this.map;
     const s = Math.min(W / m.canvas.width, H / m.canvas.height);
     const ox = (W - m.canvas.width * s) / 2, oy = (H - m.canvas.height * s) / 2;
@@ -339,22 +357,53 @@ export class Hud {
     g.drawImage(m.canvas, ox, oy, m.canvas.width * s, m.canvas.height * s);
     const P = (x, z) => [ox + (x - m.x0) * s, oy + (z - m.z0) * s];
     this.bigView = { ox, oy, s };
-    g.font = `600 ${Math.round(13 * devicePixelRatio)}px system-ui, sans-serif`;
     g.textAlign = 'center';
+    const DIST = `700 ${Math.round(17 * dpr)}px system-ui, sans-serif`, PLACE = `600 ${Math.round(13 * dpr)}px system-ui, sans-serif`;
+    const bounds = { x: 2, y: 2, w: W - 4, h: H - 4 };
     const labels = [
       ['hillside', -350, -350], ['oldtown', -350, 120], ['westgate', -270, 330], ['works', -400, 400], ['midtown', -150, -420],
       ['downtown', 0, -100], ['park', 0, -300], ['market', 0, 330], ['docks', 0, 470], ['canal', 250, -40],
       ['eastbank', 400, -300], ['arena', 400, 0], ['strand', 400, 300],
     ];
+    // Labels are placed greedily (js/hudlogic.js): districts first, then places by importance,
+    // each trying a few spots round its point and skipped or faded if they would sit on another.
+    const blipR = (b) => (b.shop ? 10 : b.big ? 8 : 6) * dpr;
+    const obstacles = blips.map((b) => { const [x, y] = P(b.x, b.z), r = blipR(b); return { x: x - r, y: y - r, w: r * 2, h: r * 2 }; });
+    const items = [];
+    g.font = DIST;
     for (const [k, x, z] of labels) {
-      const [px, py] = P(x, z);
-      g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.fillStyle = '#fff';
-      g.strokeText(DISTRICT_NAMES[k], px, py); g.fillText(DISTRICT_NAMES[k], px, py);
+      const [px, py] = P(x, z), text = DISTRICT_NAMES[k].toUpperCase();
+      items.push({ text, x: px, y: py, w: g.measureText(text).width + 6 * dpr, h: 17 * dpr, prio: 100, ignoreObstacles: true, district: true });
     }
-    // the GPS route, under the blips
+    g.font = PLACE;
+    const rank = (b) => (b.kind === 'mission' ? 4 : b.kind === 'poi' || b.kind === 'air' ? 3 : b.shop ? 2 : 1);
+    blips.forEach((b, i) => {
+      if (!b.label) return;
+      const [px, py] = P(b.x, b.z);
+      items.push({ text: b.label, x: px, y: py - (b.shop ? 15 : 12) * dpr, w: g.measureText(b.label).width + 4 * dpr, h: 13 * dpr, prio: rank(b), at: i });
+    });
+    const placed = placeLabels(items, { obstacles, bounds, pad: 2 * dpr });
+    g.lineJoin = 'round';
+    const drawLabels = (district) => {
+      for (const l of placed) {
+        if (!!l.item.district !== district) continue;
+        g.font = district ? DIST : PLACE;
+        g.globalAlpha = (district ? 0.62 : 1) * l.alpha;
+        g.lineWidth = district ? 5 * dpr : 4; g.strokeStyle = 'rgba(0,0,0,0.6)';
+        g.fillStyle = district ? '#f3ecd8' : '#fff';
+        g.strokeText(l.item.text, l.x, l.y); g.fillText(l.item.text, l.x, l.y);
+      }
+      g.globalAlpha = 1;
+    };
+    drawLabels(true);
+    // the GPS route, under the blips: yours if you set a waypoint, else the way to the objective
     if (gps?.waypoint && gps.ahead?.length > 1) {
       g.save(); g.translate(ox, oy);
-      strokeRoute(g, gps.ahead, m.x0, m.z0, s, 4 * devicePixelRatio);
+      strokeRoute(g, gps.ahead, m.x0, m.z0, s, 4 * dpr);
+      g.restore();
+    } else if (quest?.waypoint && quest.ahead?.length > 1) {
+      g.save(); g.translate(ox, oy);
+      strokeRoute(g, quest.ahead, m.x0, m.z0, s, 4 * dpr, OBJ_LINE, OBJ_EDGE);
       g.restore();
     }
     for (const b of blips) {
@@ -362,15 +411,14 @@ export class Hud {
       g.fillStyle = BLIP[b.kind] || '#fff'; g.strokeStyle = '#111'; g.lineWidth = 2;
       if (b.shop) {
         // a rounded square with the shop's pictogram
-        const r = 10 * devicePixelRatio;
+        const r = 10 * dpr;
         g.beginPath(); g.roundRect(px - r, py - r, r * 2, r * 2, r * 0.35); g.fill(); g.stroke();
         g.save(); g.translate(px - r * 0.8, py - r * 0.8); shopGlyph(g, b.kind, (r * 1.6) / 128); g.restore();
-      } else { g.beginPath(); g.arc(px, py, (b.big ? 8 : 6) * devicePixelRatio, 0, Math.PI * 2); g.fill(); g.stroke(); }
-      const ly = py - (b.shop ? 15 : 12) * devicePixelRatio;
-      if (b.label) { g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,0.7)'; g.lineWidth = 4; g.strokeText(b.label, px, ly); g.fillText(b.label, px, ly); }
+      } else { g.beginPath(); g.arc(px, py, (b.obj ? 10 : b.big ? 8 : 6) * dpr, 0, Math.PI * 2); g.fill(); g.stroke(); }
     }
+    drawLabels(false);
     // the GPS waypoint's pin, over everything but you
-    if (gps?.waypoint) { const [wx, wy] = P(gps.waypoint.x, gps.waypoint.z); drawPin(g, wx, wy, 7 * devicePixelRatio); }
+    if (gps?.waypoint) { const [wx, wy] = P(gps.waypoint.x, gps.waypoint.z); drawPin(g, wx, wy, 7 * dpr); }
     const p = world.player, [px, py] = P(p.x, p.z);
     g.save(); g.translate(px, py); g.rotate(Math.PI - p.h);
     g.fillStyle = '#fff'; g.strokeStyle = '#111'; g.lineWidth = 2;
