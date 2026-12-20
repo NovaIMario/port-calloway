@@ -40,6 +40,7 @@ Everything is original and generated in code: the city, the cars, the people, th
 - **Day and night** with a sky shader, drifting clouds, lit windows, street lamps and moonlight. Middays are deep blue and sunny, evenings go gold, then pink, then purple, and nights are moonlit blue rather than black. Bright things glow (lamps, lit windows, headlights, neon, fire), the picture gets a light colour grade, and the sea reflects the sky above it.
 - **Neon nightlife.** The Strand, the market streets, Old Town and Downtown have glowing tube lighting on their buildings, hanging signs (BAR, HOTEL, CLUB, DINER...), neon frames round the shop signs, and coloured light spilling onto the pavement, stronger when it's wet. Rooftop billboards advertise made-up local businesses, and Halloran's campaign.
 - **The look of the place.** Curved palms line the Strand, Eastbank, the market and Downtown. Buildings have cornices, parapets, stone plinths, ledges, air-con boxes and rooftop water tanks. Calloway Beach has umbrellas, towels, loungers, lifeguard towers and a volleyball net, with turquoise shallows and surf. Off the north-west shore, the Calloway Head headland carries the town's name in giant letters, lit up at night; you can land a boat and climb it.
+- **Photo mode.** Press O to freeze the world, hide the HUD and fly a free camera round the player. Pick a filter (warm, cool, noir, vivid, sunset), set the vignette and zoom, then take a photo that downloads as a PNG.
 - **Explosions** with a white-hot core, a rolling fireball, a column of black smoke, a dust ring and burning debris. Get knocked down and the picture drains to grey in slow motion. Above 100 km/h the edges of the screen streak. The glow and colour effects can be switched off in the pause menu if the game runs slowly.
 - **Weather.** Clear spells, overcast, rain, thunderstorms and fog come and go on their own.
   - Rain soaks the roads, so cars grip less and take longer to stop. The streets go dark and shiny, the crowds thin out and people put up umbrellas.
@@ -70,6 +71,7 @@ Everything is original and generated in code: the city, the cars, the people, th
 | G / X | on foot: say hello to someone / have a go at them |
 | F / Enter / Space | in a scene: skip a line. On foot near a clue: take a closer look |
 | M | map |
+| O | photo mode (free camera, filters, saves a PNG; O or Esc to leave) |
 | Esc | pause, or leave a shop |
 
 **Flying.**

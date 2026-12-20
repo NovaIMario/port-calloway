@@ -19,6 +19,7 @@ import { ShopUI } from './shopui.js';
 import { StoryUI } from './storyui.js';
 import { lookOf } from './shops.js';
 import { CAST } from './cast.js';
+import { PhotoMode, PHOTO_KEY } from './photo.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -45,6 +46,7 @@ async function boot() {
   game.post = post;
   const shopUI = new ShopUI(game);
   const storyUI = new StoryUI(game);
+  const photo = new PhotoMode(game, input, canvas);
   Object.assign(game, { storyUI, canvas });
   if (new URLSearchParams(location.search).has('debug')) window.pc = { game, world, hud, rig }; // for testing in a browser
   game.pickupView = new PickupView(gfx.scene);
@@ -112,15 +114,18 @@ async function boot() {
       // the shop has the keyboard; Escape (from outside the dialog) or B on a pad leaves
       if (c.pause) shopUI.close();
       shopUI.pad(c.ui);
+    } else if (running && photo.active) {
+      // photo mode has the keyboard (its own update handles Esc and O)
     } else if (running) {
-      if (c.pause && !mapOpen) setPaused(!paused);
+      if (input.hit(PHOTO_KEY) && !paused && !mapOpen && world.player.health > 0) photo.enter();
+      else if (c.pause && !mapOpen) setPaused(!paused);
       if ((c.map || (c.pause && mapOpen)) && !paused) {
         mapOpen = !mapOpen;
         $('mapview').hidden = !mapOpen;
         if (mapOpen) hud.drawBigMap(world, game.blips(true));
       }
     }
-    const live = running && !paused && !mapOpen && !inShop;
+    const live = running && !paused && !mapOpen && !inShop && !photo.active;
     if (live) {
       acc += dt * (game.timeScale ?? 1); // slow motion when the player goes down
       let steps = 0;
@@ -139,11 +144,13 @@ async function boot() {
       game.idle(dt);
     } else acc = 0;
     game.render(dt, live ? c : null);
+    photo.update(dt); // the free camera, over whatever the game just set (before endFrame clears the keys)
     input.endFrame();
     for (const [v, view] of views) updateVehicleMesh(view, v, world.time);
     playerView.update(world.player, world.time);
     crowd.update(world.peds, world.weather?.rain ?? 0, world.time);
     post.render(gfx.scene, gfx.camera);
+    photo.afterRender();
   }
   requestAnimationFrame(frame);
 }
