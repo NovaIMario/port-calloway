@@ -7,10 +7,12 @@ import { clamp, lerp, smoothstep } from '../util.js';
 const KEYS = [
   // night is moonlit blue rather than black: enough sky light to read streets, cars and people
   { e: -0.35, top: 0x101c40, hor: 0x2c3a66, light: 0xa8b8f0, li: 1.1, hemi: 0x7c94d0, gnd: 0x44485a, hi: 1.45, fog: 0x222e56, night: 1 },
-  { e: -0.08, top: 0x22305e, hor: 0x845a74, light: 0xa8b0dc, li: 0.9, hemi: 0x7a84bc, gnd: 0x44404c, hi: 1.35, fog: 0x4c4062, night: 0.95 },
-  { e: 0.03, top: 0x34508a, hor: 0xf09060, light: 0xff9a5c, li: 1.0, hemi: 0x8a90b8, gnd: 0x3a3030, hi: 0.8, fog: 0xc98a72, night: 0.55 },
-  { e: 0.16, top: 0x4a84c6, hor: 0xffd3a4, light: 0xffd2a2, li: 2.2, hemi: 0xb8cce8, gnd: 0x5a5448, hi: 1.0, fog: 0xe8cfb0, night: 0 },
-  { e: 0.5, top: 0x3a7bd2, hor: 0xcfe5f5, light: 0xfff8ee, li: 2.8, hemi: 0xc8dcf2, gnd: 0x5e5a50, hi: 1.1, fog: 0xc9dcea, night: 0 },
+  { e: -0.08, top: 0x22305e, hor: 0x845a74, light: 0xa8b0dc, li: 0.9, hemi: 0x7a84bc, gnd: 0x4c4856, hi: 1.55, fog: 0x4c4062, night: 0.95 },
+  { e: 0.03, top: 0x3a4f96, hor: 0xff8a4c, light: 0xff9050, li: 1.6, hemi: 0x9a90c0, gnd: 0x5a4842, hi: 1.75, fog: 0xd88a6a, night: 0.5 },
+  // golden hour: low warm sun, pink-orange horizon
+  { e: 0.16, top: 0x3f7fd0, hor: 0xffc48a, light: 0xffc890, li: 2.6, hemi: 0xb4c8ec, gnd: 0x6a5c4c, hi: 1.75, fog: 0xf0c8a0, night: 0 },
+  // midday: deep blue sky, strong warm sun, shadows filled with sky blue rather than black
+  { e: 0.5, top: 0x1f66d6, hor: 0xb8dcf6, light: 0xfff2dc, li: 3.0, hemi: 0xc4dcf8, gnd: 0x7a7060, hi: 1.7, fog: 0xbcd8ee, night: 0 },
 ];
 
 const ca = new THREE.Color(), cb = new THREE.Color();
