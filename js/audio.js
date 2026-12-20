@@ -374,6 +374,7 @@ export class GameAudio {
     if (hit) { this.sweep(210, 55, 0.09, 0.45 * near); this.noiseHit(t, 0.05, 0.25 * near, 'lowpass', 900, this.sfx); }
     else this.noiseHit(t, 0.12, 0.08 * near, 'bandpass', 700, this.sfx);
   }
+  shutter() { if (this.ok()) { const t = this.ctx.currentTime; this.noiseHit(t, 0.04, 0.35, 'highpass', 3000, this.sfx); this.noiseHit(t + 0.07, 0.06, 0.25, 'bandpass', 1800, this.sfx); } }
   pickup() { this.sweep(660, 990, 0.08, 0.1); setTimeout(() => this.sweep(990, 1320, 0.1, 0.08), 70); }
 
   // Thunder: a crack if the strike was close, then a long low rumble, arriving `delay` seconds
