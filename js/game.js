@@ -939,6 +939,7 @@ export class Game {
     this.meshes.billboards?.update(lit);
     this.meshes.beach?.update(w.time, env.night);
     this.meshes.landmark?.update(lit);
+    this.meshes.clutter?.update(lit);
     for (const m of this.meshes.signs || []) m.color.setScalar(1 + lit * 0.9);
     this.headlights(lit);
     this.wetLook(wx.wet);
