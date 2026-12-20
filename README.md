@@ -48,6 +48,7 @@ Everything is original and generated in code: the city, the cars, the people, th
   - In a storm, lightning forks down and the thunder follows the flash, later the further off the strike.
   - Fog and heavy rain shorten how far anyone can see, the police and witnesses included.
   - On a dark enough day the street lamps and windows come on.
+- **Beach life.** On a fine day Calloway Beach fills up: people sunbathe on their towels and loungers, lifeguards watch from their towers, four play volleyball over the net and joggers run along the waterline. Fewer come out under cloud and they pack up and leave in the rain and at dusk. Fire a gun or drive onto the sand and they run.
 - **Birds.** Gulls wheel over the harbour, the piers and the beach, and sit on roofs and the water. Pigeons strut about the park and the Old Town. Walk up to them or fire a gun and they take off. They sit out the night and heavy rain.
 - **Three radio stations** that compose music as you drive (pop, lo-fi and house), plus synthesised engines, tyre screech, sirens, crashes, rain, thunder and gulls.
 - A minimap and a full city map showing shops, your cars, the boats and anyone phoning the police. Your money, guns, cars and clothes are autosaved. Gamepads and touch screens are supported.
@@ -120,7 +121,7 @@ Let go of everything and the helicopter hovers; the plane keeps flying at cruise
 node --test
 ```
 
-There are 120 tests. They cover:
+There are 129 tests. They cover:
 
 - city generation: connectivity, no overlaps, places next to roads
 - driving physics, including grip and braking on wet roads
@@ -129,6 +130,7 @@ There are 120 tests. They cover:
 - witnesses: calls getting through, being cut off by a knock-down or a gun, and fog hiding a crime
 - the weather: spells, soaking and drying, visibility and lightning
 - boats: moorings, speed and planing, sliding and leaning, piers and bridges, boarding and swimming ashore, boats on their loops, and police cars stopping at the water's edge
+- the beach: who lies, sits and plays where, the volleyball clearing the net, joggers on the sand, nobody out at night or in the rain, and people running from a gun or a car
 - birds: keeping to their patch, taking off when you come near or fire, and settling at night and in heavy rain
 - the police helicopter: arriving, keeping clear of roofs, holding the heat, leaving and being shot down
 - taxi fares: hailing, pick-up, pay, tips, streaks, and losing a fare to the clock, the police or leaving the cab

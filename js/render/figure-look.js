@@ -80,6 +80,9 @@ function mix(a, b, t) {
 const light = (c) => (((c >> 16) & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + (c & 255) * 0.11) / 255;
 
 const tmp = new THREE.Color();
+const BARE_ARMS = [S.SLEEVE, S.SLEEVE_HEM, S.ARM_UP, S.ARM_LO, S.CUFF, S.ST_UA1, S.ST_UA2, S.ST_FA];
+const BARE_CHEST = [S.TOP, S.INNER, S.COLLAR, S.BADGE, S.TIE, S.HOOD];
+const BARE_LEGS = [S.THIGH, S.THIGH_LO, S.SHIN, S.ST_TH1, S.ST_TH2, S.ST_SH];
 // The colour of every slot, as linear RGB (4 floats a slot) into `out` at `o`.
 export function paletteOf(L, out, o = 0) {
   const set = (slot, hex) => { tmp.setHex(hex); const i = o + slot * 4; out[i] = tmp.r; out[i + 1] = tmp.g; out[i + 2] = tmp.b; out[i + 3] = 1; };
@@ -132,6 +135,14 @@ export function paletteOf(L, out, o = 0) {
   set(S.GLASS, L.glasses === 2 ? 0x0e1013 : 0x9fb6c6);
   set(S.FRAME, L.glasses === 2 ? 0x17181a : 0x2a2622);
   set(S.SKIRT, T === 'dress' ? top : L.trousers);
+  // on the beach: a bare chest over trunks (`bare`), or a swimsuit with bare arms and legs
+  // (`swim`); shoes the colour of the skin are bare feet
+  if (T === 'bare' || T === 'swim') {
+    for (const k of BARE_ARMS) set(k, skin);
+    if (T === 'bare') for (const k of BARE_CHEST) set(k, skin);
+    else { for (const k of BARE_LEGS) set(k, skin); set(S.COLLAR, top); set(S.BOTTOM, top); set(S.BELT, top); }
+  }
+  if (L.shoes === skin) set(S.SOLE, mix(skin, 0x000000, 0.2));
   return out;
 }
 

@@ -1,7 +1,8 @@
 // Posing a person: from the simulation's fields (docs/CHARACTERS.md) to a matrix per bone.
 // Legs and arms are two-bone IK chains reaching for targets: feet that roll heel to toe and stay
 // planted while they carry the weight, a gun held where the aim points, the other hand doing the
-// reload, the poses (crossed, hips, kneel, sit, point). When a limb's hold changes it fades from
+// reload, the poses (crossed, hips, kneel, sit, point, and on the beach lie, prone, recline,
+// ground). When a limb's hold changes it fades from
 // where it was; breathing, talking, a punch, a reload and the recoil ride on top. All of it is in
 // "body space" (the person's own frame: feet at the origin, facing +z, their right at -x,
 // height 1) until the root matrix puts it in the world. Nothing here allocates per frame.
@@ -10,7 +11,7 @@ import { B, NB, REST } from './figure-defs.js';
 import { PALETTE_FLOATS } from './figure-look.js';
 import {
   set, copy, add, sub, scale, cross, norm, perp, clamp, smooth, mixN,
-  euler, mul, frame, point, translate, scaleBy, copyM, ik,
+  euler, mul, frame, point, vec, translate, scaleBy, copyM, ik,
 } from './figure-math.js';
 
 const TAU = Math.PI * 2;
@@ -27,6 +28,11 @@ const R_LOCO = 0, R_AIM = 1, R_CARRY2 = 2, R_CARRY1 = 3, R_PHONE = 4, R_UP = 5, 
   R_KNEEL = 9, R_SIT = 10, R_GUARD = 11, R_BAT = 12, R_HAIL = 13, R_CHUTE = 14;
 const L_LOCO = 0, L_GRIP = 1, L_BROLLY = 2, L_UP = 3, L_CROSSED = 4, L_HIPS = 5, L_KNEEL = 6, L_SIT = 7, L_GUARD = 8, L_CHUTE = 9;
 const BODY_GAIT = 0, BODY_KNEEL = 1, BODY_SIT = 2, BODY_CHUTE = 3;
+// at rest on the beach: lying face up, face down, back on a lounger, sitting on the sand. Each has
+// a body hold and an arm hold for each side (R_ and L_ ids after the others).
+const BODY_LIE = 4, BODY_PRONE = 5, BODY_RECLINE = 6, BODY_GROUND = 7;
+const REST_POSE = { lie: BODY_LIE, prone: BODY_PRONE, recline: BODY_RECLINE, ground: BODY_GROUND };
+const R_REST0 = 15 - BODY_LIE, L_REST0 = 10 - BODY_LIE; // R_ hold = R_REST0 + body hold
 
 // What the renderer keeps per person (made once, when they first appear).
 export class PoseState {
@@ -68,6 +74,7 @@ const LIE_LEGS = [-0.16, 0.14, -0.03, 0, -0.35, 0, 0.15, 0.15, 0, 0, 0.35, 0];
 
 const chestP = (o, x, y, z) => point(o, CS, 0, x, y, z);   // where a point of the chest (rest pose) is now
 const pelvisP = (o, x, y, z) => point(o, PS, 0, x, y, z);
+const chestV = (o, x, y, z) => norm(vec(o, CS, 0, x, y, z));   // a direction in the chest's frame, in body space
 const gunP = (o, x, y, z) => set(o, gO[0] + gX[0] * x + gY[0] * y + gZ[0] * z, gO[1] + gX[1] * x + gY[1] * y + gZ[1] * z, gO[2] + gX[2] * x + gY[2] * y + gZ[2] * z);
 function put(A, i, o, fx, fy, fz, tx, ty, tz, px, py, pz) {
   A[i] = o[0]; A[i + 1] = o[1]; A[i + 2] = o[2]; A[i + 3] = fx; A[i + 4] = fy; A[i + 5] = fz;
@@ -157,6 +164,22 @@ function liveBody(mode, t) {
     LB[1] = 0.545; LB[2] = -0.03; LB[3] = 0.02; LB[6] = 0.06; LB[9] = 0.04; LB[12] = 0.05; LB[14] = -0.08;
     LB[17] = -0.11; LB[18] = 0.085; LB[19] = 0.47; LB[21] = -0.08; LB[22] = 0.3;
     LB[23] = 0.11; LB[24] = 0.085; LB[25] = 0.45; LB[27] = 0.08; LB[28] = 0.3;
+  } else if (mode === BODY_LIE) { // on the back, the hips' joints a hand above the ground, heels down, toes up and out
+    LB[1] = 0.115; LB[3] = -Math.PI / 2; LB[12] = 0.12; LB[14] = 0.08;
+    LB[17] = -0.13; LB[18] = 0.075; LB[19] = 0.84; LB[20] = -1.25; LB[21] = -0.35; LB[22] = 3;
+    LB[23] = 0.13; LB[24] = 0.075; LB[25] = 0.84; LB[26] = -1.25; LB[27] = 0.35; LB[28] = 3;
+  } else if (mode === BODY_PRONE) { // face down, the head lifted a little, the tops of the feet on the ground
+    LB[1] = 0.11; LB[3] = Math.PI / 2; LB[12] = -0.25; LB[14] = -0.2;
+    LB[17] = -0.12; LB[18] = 0.07; LB[19] = -0.84; LB[20] = 2.75; LB[22] = -3;
+    LB[23] = 0.12; LB[24] = 0.07; LB[25] = -0.84; LB[26] = 2.75; LB[28] = -3;
+  } else if (mode === BODY_RECLINE) { // back against a raised back rest, legs out along the seat (the seat is y = 0)
+    LB[1] = 0.1; LB[3] = -0.95; LB[6] = 0.04; LB[9] = 0.04; LB[12] = 0.35; LB[14] = 0.2;
+    LB[17] = -0.11; LB[18] = 0.075; LB[19] = 0.82; LB[20] = -1.1; LB[21] = -0.25; LB[22] = 3;
+    LB[23] = 0.11; LB[24] = 0.075; LB[25] = 0.82; LB[26] = -1.1; LB[27] = 0.25; LB[28] = 3;
+  } else if (mode === BODY_GROUND) { // sitting on the sand, knees up, leaning back on the hands
+    LB[1] = 0.11; LB[3] = -0.42; LB[6] = 0.06; LB[9] = 0.06; LB[12] = 0.12; LB[14] = 0.12;
+    LB[17] = -0.14; LB[18] = 0.085; LB[19] = 0.6; LB[21] = -0.15; LB[22] = 3;
+    LB[23] = 0.14; LB[24] = 0.085; LB[25] = 0.6; LB[27] = 0.15; LB[28] = 3;
   } else { // hanging under a parachute, legs dangling
     LB[1] = 0.94; LB[9] = -0.05; LB[14] = -0.12;
     LB[17] = -0.10; LB[18] = 0.16 + 0.03 * Math.sin(t * 1.3); LB[19] = 0.10; LB[20] = 0.5; LB[22] = 0.1;
@@ -165,6 +188,22 @@ function liveBody(mode, t) {
 }
 
 // ---- the arms for each hold (A at i: hand origin, fingers, thumb, elbow pole; body space) ----
+// At rest on the beach (side 0 right, 1 left): by the sides lying down, beside the head face down,
+// on the stomach on a lounger, on the sand behind when sitting.
+function restArm(A, i, side, mode) {
+  const m = side ? 1 : -1;
+  if (mode === BODY_LIE) {
+    chestP(P, m * 0.27, 0.9, -0.05); chestV(X, 0, -1, 0.1); chestV(Y, -m * 0.2, 0, 1); chestV(Z, m, 0, -0.6);
+  } else if (mode === BODY_PRONE) {
+    chestP(P, m * 0.25, 1.68, 0.07); chestV(X, m * 0.1, 1, 0.15); chestV(Y, -m, 0, 0); chestV(Z, m, -0.6, -0.4);
+  } else if (mode === BODY_RECLINE) {
+    chestP(P, m * 0.07, 1.0, 0.17); chestV(X, -m, -0.1, 0.25); chestV(Y, 0, 1, 0); chestV(Z, m, 0, -0.5);
+  } else {
+    set(P, m * 0.25, 0.02, -0.36); set(X, m * 0.15, -0.15, -1); norm(X); set(Y, -m, 0, 0); set(Z, m * 0.4, 0, -1);
+  }
+  put(A, i, P, X[0], X[1], X[2], Y[0], Y[1], Y[2], Z[0], Z[1], Z[2]);
+}
+
 // Swinging with the stride (side 0 right, 1 left): forward when the other leg is.
 function locoArm(A, i, side, ampScale) {
   const m = side ? -1 : 1, S = side ? shL : shR, s = side ? C.sL : C.sR;
@@ -221,7 +260,9 @@ function rightLive(A, mode, t) {
     case R_SIT: sub(P, kneeR, hipR); add(P, hipR, P, 0.55); P[1] += 0.075; put(A, 0, P, 0, -0.25, 1, 1, 0, 0, -0.5, -0.3, -1); break;
     case R_GUARD: chestP(P, -0.09, 1.5, 0.29); put(A, 0, P, 0.12, 0.6, 0.8, 1, 0, 0, -0.4, -1, -0.2); break;
     case R_BAT: chestP(P, -0.15, 1.31, 0.17); put(A, 0, P, -0.12, 0.75, -0.65, 0, 0.6, 0.8, -0.5, -0.85, 0); break; // on the shoulder
-    default: locoArm(A, 0, 0, 1);
+    default:
+      if (mode >= R_REST0 + BODY_LIE) restArm(A, 0, 0, mode - R_REST0);
+      else locoArm(A, 0, 0, 1);
   }
 }
 
@@ -245,7 +286,9 @@ function leftLive(A, mode) {
     case L_KNEEL: add(P, kneeL, set(K0, -0.02, 0.07, 0.1)); put(A, i, P, -0.15, -0.6, 0.8, 0, 0.8, 0.6, 1, -0.3, -0.3); break; // over the raised knee
     case L_SIT: sub(P, kneeL, hipL); add(P, hipL, P, 0.55); P[1] += 0.075; put(A, i, P, 0, -0.25, 1, -1, 0, 0, 0.5, -0.3, -1); break;
     case L_GUARD: chestP(P, 0.1, 1.48, 0.31); put(A, i, P, -0.12, 0.6, 0.8, -1, 0, 0, 0.4, -1, -0.2); break;
-    default: locoArm(A, i, 1, 1);
+    default:
+      if (mode >= L_REST0 + BODY_LIE) restArm(A, i, 1, mode - L_REST0);
+      else locoArm(A, i, 1, 1);
   }
 }
 
@@ -340,6 +383,7 @@ export function posePerson(p, st, t, o, out, oi, held) {
   C.weapon = W; C.handS = fem ? 0.9 : 1;
   const chute = !!o.chute, state = p.state;
   const pose = p.pose || (p.thief && state === 'held' ? 'point' : null); // a mugger threatens
+  const restB = REST_POSE[pose] ?? -1;
   const kind = RELOAD[W], reloading = (p.reloadT || 0) > 0 && !!kind;
   const longGun = !!STOCK[W] || W === 'launcher';
 
@@ -353,6 +397,7 @@ export function posePerson(p, st, t, o, out, oi, held) {
   else if (p.phone) rm = R_PHONE;
   else if (pose === 'kneel') rm = R_KNEEL;
   else if (pose === 'sit') rm = R_SIT;
+  else if (restB >= 0) rm = R_REST0 + restB;
   else if (pose === 'crossed' && !o.armed) rm = R_CROSSED;
   else if (pose === 'hips' && !o.armed) rm = R_HIPS;
   else if (state === 'fight') rm = R_GUARD;
@@ -368,9 +413,10 @@ export function posePerson(p, st, t, o, out, oi, held) {
   else if (rm === R_HIPS) lm = L_HIPS;
   else if (pose === 'kneel') lm = L_KNEEL;
   else if (pose === 'sit') lm = L_SIT;
+  else if (restB >= 0 && rm === R_REST0 + restB) lm = L_REST0 + restB;
   else if (rm === R_GUARD) lm = L_GUARD;
   C.oneHand = lm !== L_GRIP;
-  const bm = chute ? BODY_CHUTE : pose === 'kneel' ? BODY_KNEEL : pose === 'sit' ? BODY_SIT : BODY_GAIT;
+  const bm = chute ? BODY_CHUTE : pose === 'kneel' ? BODY_KNEEL : pose === 'sit' ? BODY_SIT : restB >= 0 ? restB : BODY_GAIT;
   C.idleW = (1 - C.moveW) * (bm === BODY_GAIT ? 1 : 0) * (dead ? 0 : 1) * (1 - st.down);
 
   // ---- the body: its hold, faded from the last one, then the extras ----
