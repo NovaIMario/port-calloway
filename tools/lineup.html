@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Character Lineup</title>
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    } }
+  </script>
+  <style>
+    :root { --ink: #f6f3ec; --muted: #b9b4aa; --panel: rgba(14, 18, 25, 0.82); --accent: #f2c230; }
+    html, body { margin: 0; height: 100%; background: #10141b; color: var(--ink); font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
+    canvas { display: block; }
+    #bar { position: fixed; left: 12px; top: 12px; right: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--panel); padding: 8px 12px; border-radius: 10px; }
+    #pose { font-weight: 700; color: var(--accent); min-width: 15ch; }
+    #keys { color: var(--muted); font-size: 12px; }
+    kbd { background: #2a303b; border-radius: 4px; padding: 0 5px; font: 12px ui-monospace, monospace; color: var(--ink); }
+    button, select { background: #2a303b; color: var(--ink); border: 1px solid #3b4352; border-radius: 6px; padding: 4px 8px; font: inherit; cursor: pointer; }
+    #count { margin-left: auto; color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div id="bar">
+    <button id="prev" aria-label="Previous pose">◀</button>
+    <span id="pose">idle</span>
+    <button id="next" aria-label="Next pose">▶</button>
+    <select id="jump" aria-label="Jump to pose"></select>
+    <span id="keys"><kbd>←</kbd><kbd>→</kbd> pose · <kbd>↑</kbd><kbd>↓</kbd> aim pitch · <kbd>Space</kbd> pause · <kbd>N</kbd> night · <kbd>L</kbd> labels · <kbd>1</kbd>–<kbd>4</kbd> camera · drag to orbit</span>
+    <span id="count"></span>
+  </div>
+  <script type="module" src="lineup.js"></script>
+</body>
+</html>
