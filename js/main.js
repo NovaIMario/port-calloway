@@ -83,13 +83,28 @@ async function boot() {
   $('newgame').onclick = () => begin(true);
   const setPaused = (on) => {
     paused = on;
+    disarmRestart();
     $('pause').hidden = !on;
     if (on) { document.exitPointerLock?.(); game.fillProgress($('progress')); }
     else { input.requestLock(); canvas.focus(); }
     game.audio?.setPaused(on);
   };
   $('resume').onclick = () => setPaused(false);
-  $('restart-mission').onclick = () => { game.restartMission(); setPaused(false); };
+  // 'Restart job' asks twice, so a stray click on it does not throw the job away
+  const restartBtn = $('restart-mission');
+  let restartArmed = 0;
+  const disarmRestart = () => { clearTimeout(restartArmed); restartArmed = 0; restartBtn.textContent = 'Restart job'; restartBtn.classList.remove('armed'); };
+  restartBtn.onclick = () => {
+    if (!restartArmed) {
+      restartBtn.textContent = 'Click again to restart';
+      restartBtn.classList.add('armed');
+      restartArmed = setTimeout(disarmRestart, 4000);
+      return;
+    }
+    disarmRestart();
+    game.restartMission();
+    setPaused(false);
+  };
   canvas.addEventListener('click', () => { if (running && !paused) input.requestLock(); });
   $('vol-music').oninput = (e) => game.audio?.setVolume('music', +e.target.value);
   $('vol-sfx').oninput = (e) => game.audio?.setVolume('sfx', +e.target.value);
@@ -129,7 +144,7 @@ async function boot() {
   $('showfps').onchange = (e) => { showFps = e.target.checked; $('fps').hidden = !showFps; fpsFrames = 0; fpsSince = performance.now(); };
   setupTouch(input);
   // the full map: click to set a GPS waypoint, click it again (or right-click) to clear it
-  const drawMap = () => hud.drawBigMap(world, game.blips(true), game.gps);
+  const drawMap = () => hud.drawBigMap(world, game.blips(true), game.gps, game.questGps);
   $('bigmap').addEventListener('click', (e) => {
     const q = hud.bigMapPoint(e.clientX, e.clientY);
     if (!q) return;

@@ -52,7 +52,8 @@ Everything is original and generated in code: the city, the cars, the people, th
 - **Birds.** Gulls wheel over the harbour, the piers and the beach, and sit on roofs and the water. Pigeons strut about the park and the Old Town. Walk up to them or fire a gun and they take off. They sit out the night and heavy rain.
 - **Three radio stations** that compose music as you drive (pop, lo-fi and house), plus synthesised engines, tyre screech, sirens, crashes, rain, thunder and gulls.
 - A minimap and a full city map showing shops, your cars, the boats and anyone phoning the police. Your money, guns, cars and clothes are autosaved. Gamepads and touch screens are supported.
-- **GPS.** Click anywhere on the full map to drop a waypoint: the shortest way there by road is drawn in violet on the minimap and the map, recalculated if you stray, and a pillar of light marks the spot in the city until you arrive.
+- **GPS.** Click anywhere on the full map to drop a waypoint: the shortest way there by road is drawn in violet on the minimap and the map, recalculated if you stray, and a pillar of light marks the spot in the city until you arrive. While a job is running, the way to its current objective is drawn in yellow the same way (a waypoint you set takes over, in violet), and the objective's blip pulses on the minimap. Walk up to a job's car and a prompt tells you to press F to get in.
+- **Readable HUD.** Subtitles sit on a dark pill, last as long as their text needs, and never repeat the same line within 45 seconds; full-map labels avoid each other (districts in capitals, places smaller); the pause menu scrolls on small windows and 'Restart job' needs a second click.
 
 ## Controls
 

@@ -28,7 +28,8 @@ import { Effects } from './render/effects.js';
 import { Markers } from './render/markers.js';
 import { Searchlight } from './render/searchlight.js';
 import { WaypointBeam } from './render/waypoint.js';
-import { Gps } from './gps.js';
+import { Gps, ARRIVE } from './gps.js';
+import { pickObjectiveTarget } from './hudlogic.js';
 import { GameAudio } from './audio.js';
 import { heightAt, rampHeight } from './citygen.js';
 import { MODELS } from './physics.js';
@@ -98,6 +99,7 @@ export class Game {
     this.markers = new Markers(gfx.scene);
     this.searchlight = new Searchlight(gfx.scene);
     this.gps = new Gps(world.city);               // the waypoint set on the map, and the way there
+    this.questGps = new Gps(world.city);          // the way to the current objective (yellow; your own waypoint wins)
     this.waypointBeam = new WaypointBeam(gfx.scene);
     this.weatherView = new WeatherView(gfx.scene);
     this.birdView = new BirdView(gfx.scene);
@@ -311,6 +313,7 @@ export class Game {
     this.jobs.update(dt);
     this.missions.update(dt);
     if (this.gps.update(dt, p) === 'arrived') this.hud.notice('You have reached your waypoint.', 3);
+    this.objectiveRoute(dt, p);
     d.update(dt);
     this.ambientFires();
     this.record.wanted = Math.max(this.record.wanted, this.police.level);
@@ -778,6 +781,16 @@ export class Game {
     }
   }
 
+  // A route along the roads to the current job's marker, shown on the minimap and the full map.
+  objectiveRoute(dt, p) {
+    const q = this.questGps;
+    const t = this.missions.active && !this.director.cinema ? pickObjectiveTarget(this.jobs.marks, p, !!this.gps.waypoint) : null;
+    if (!t || Math.hypot(t.x - p.x, t.z - p.z) < ARRIVE) { if (q.waypoint) q.clear(); return; }
+    // a moving target (a car being followed) only re-routes when it has gone some way
+    if (!q.waypoint || Math.hypot(q.waypoint.x - t.x, q.waypoint.z - t.z) > 12) q.set(t.x, t.z, p);
+    q.update(dt, p);
+  }
+
   prompt() {
     const w = this.world, p = w.player;
     if (p.vehicle || p.down || this.respawn > 0) return null;
@@ -785,7 +798,10 @@ export class Game {
     if (d.cinema || d.fade) return null;
     if (d.clueNear(p.x, p.z)) return `<kbd>${this.device === 'gamepad' ? 'Y' : this.device === 'touch' ? 'Car' : 'F'}</kbd> take a closer look`;
     const v = w.nearestEnterable();
-    if (v) return v.driver ? `<kbd>F</kbd> pull the driver out of the ${v.m.name}` : `<kbd>F</kbd> get in the ${v.m.name}`;
+    const mark = !v && this.jobs.marks.find((m) => m.vehicle && Math.hypot(m.x - p.x, m.z - p.z) < 6);
+    if (mark) return `Get closer to the car, then press <kbd>${this.device === 'gamepad' ? 'Y' : this.device === 'touch' ? 'Car' : 'F'}</kbd> to get in`;
+    const key = this.device === 'gamepad' ? 'Y' : this.device === 'touch' ? 'Car' : 'F';
+    if (v) return v.driver ? `<kbd>${key}</kbd> pull the driver out of the ${v.m.name}` : `<kbd>${key}</kbd> get in the ${v.m.name}`;
     const s = w.city.shops.find((q) => Math.abs(q.x - p.x) < 5 && Math.abs(q.z - p.z) < 5);
     if (s && s !== this.shopLatch) return `Walk into the doorway to go into ${s.name}`;
     return null;
@@ -992,7 +1008,7 @@ export class Game {
         target: this.targetMark(),
         weather: this.weatherBadge(env),
         calls: this.callMarks(),
-        gps: this.gps,
+        gps: this.gps, questGps: this.questGps,
       });
     }
   }
