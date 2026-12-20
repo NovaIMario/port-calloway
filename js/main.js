@@ -1,6 +1,8 @@
 // Entry point: builds the city, wires the simulation to the renderer, runs the loop.
+import * as THREE from 'three';
 import { generateCity } from './citygen.js';
 import { createScene } from './render/scene.js';
+import { Post } from './render/post.js';
 import { buildCityMeshes } from './render/cityMesh.js';
 import { buildProps } from './render/props.js';
 import { createVehicleMesh, updateVehicleMesh } from './render/vehicles.js';
@@ -25,6 +27,11 @@ async function boot() {
   await new Promise((r) => setTimeout(r, 30)); // let the loading text paint
   const city = generateCity();
   const gfx = createScene(canvas);
+  const post = new Post(gfx.renderer, gfx.scene, gfx.camera);
+  const fit = () => { const s = gfx.renderer.getSize(new THREE.Vector2()); post.setSize(s.x, s.y); };
+  addEventListener('resize', fit);
+  fit();
+  try { post.on = localStorage.getItem('port-calloway-glow') !== 'off'; } catch { /* private mode */ }
   const meshes = buildCityMeshes(city, gfx.scene);
   const props = buildProps(city, gfx.scene);
   const world = new World(city);
@@ -35,6 +42,7 @@ async function boot() {
   const playerView = new PlayerView(gfx.scene, { ...CAST.ash, ...lookOf('harbour') });
   const views = new Map();
   const game = new Game({ world, hud, rig, gfx, props, meshes, input });
+  game.post = post;
   const shopUI = new ShopUI(game);
   const storyUI = new StoryUI(game);
   Object.assign(game, { storyUI, canvas });
@@ -83,6 +91,8 @@ async function boot() {
   $('vol-music').oninput = (e) => game.audio?.setVolume('music', +e.target.value);
   $('vol-sfx').oninput = (e) => game.audio?.setVolume('sfx', +e.target.value);
   $('sens').oninput = (e) => { game.sensitivity = +e.target.value; };
+  $('glow').checked = post.on;
+  $('glow').onchange = (e) => { post.on = e.target.checked; try { localStorage.setItem('port-calloway-glow', post.on ? 'on' : 'off'); } catch { /* private mode */ } };
   $('shadows').onchange = (e) => { gfx.renderer.shadowMap.enabled = e.target.checked; gfx.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); };
   setupTouch(input);
 
@@ -133,7 +143,7 @@ async function boot() {
     for (const [v, view] of views) updateVehicleMesh(view, v, world.time);
     playerView.update(world.player, world.time);
     crowd.update(world.peds, world.weather?.rain ?? 0, world.time);
-    gfx.renderer.render(gfx.scene, gfx.camera);
+    post.render(gfx.scene, gfx.camera);
   }
   requestAnimationFrame(frame);
 }

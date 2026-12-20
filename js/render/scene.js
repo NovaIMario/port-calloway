@@ -6,8 +6,8 @@ import { clamp, lerp, smoothstep } from '../util.js';
 // Keyframes by sun elevation (sine of the angle above the horizon).
 const KEYS = [
   // night is moonlit blue rather than black: enough sky light to read streets, cars and people
-  { e: -0.35, top: 0x0c1636, hor: 0x22305a, light: 0xa8b8f0, li: 0.9, hemi: 0x7088c8, gnd: 0x30343f, hi: 1.05, fog: 0x1d2848, night: 1 },
-  { e: -0.08, top: 0x1d2a58, hor: 0x7a5670, light: 0xa0a8d8, li: 0.7, hemi: 0x6a74b0, gnd: 0x34323c, hi: 1.0, fog: 0x463c5c, night: 0.95 },
+  { e: -0.35, top: 0x101c40, hor: 0x2c3a66, light: 0xa8b8f0, li: 1.0, hemi: 0x7890cc, gnd: 0x3e4250, hi: 1.3, fog: 0x202b52, night: 1 },
+  { e: -0.08, top: 0x22305e, hor: 0x845a74, light: 0xa8b0dc, li: 0.9, hemi: 0x7a84bc, gnd: 0x44404c, hi: 1.35, fog: 0x4c4062, night: 0.95 },
   { e: 0.03, top: 0x34508a, hor: 0xf09060, light: 0xff9a5c, li: 1.0, hemi: 0x8a90b8, gnd: 0x3a3030, hi: 0.8, fog: 0xc98a72, night: 0.55 },
   { e: 0.16, top: 0x4a84c6, hor: 0xffd3a4, light: 0xffd2a2, li: 2.2, hemi: 0xb8cce8, gnd: 0x5a5448, hi: 1.0, fog: 0xe8cfb0, night: 0 },
   { e: 0.5, top: 0x3a7bd2, hor: 0xcfe5f5, light: 0xfff8ee, li: 2.8, hemi: 0xc8dcf2, gnd: 0x5e5a50, hi: 1.1, fog: 0xc9dcea, night: 0 },
@@ -121,7 +121,7 @@ export function createScene(canvas) {
     scene.fog.near = 160; scene.fog.far = 950;
     env.gloom = 0;
     env.night = mix('night', e);
-    renderer.toneMappingExposure = 1.15 + 0.3 * env.night;
+    renderer.toneMappingExposure = 1.15 + 0.38 * env.night;
     starMat.opacity = clamp((env.night - 0.5) * 2, 0, 1);
     // When the sun is down, light comes from the moon on the other side of the sky.
     if (wx) weather(wx, e);

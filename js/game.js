@@ -1,6 +1,7 @@
 // Game glue: runs the systems around the world simulation (traffic, pedestrians, police,
 // combat, shops, missions, boats, birds, the weather) and turns world events into crimes,
 // stunts, particles, sound and HUD messages.
+import * as THREE from 'three';
 import { Traffic } from './traffic.js';
 import { Peds } from './peds.js';
 import { Police, CALL } from './police.js';
@@ -804,6 +805,24 @@ export class Game {
   }
 
   // After dark the player's vehicle throws a beam down the road ahead.
+  // The street lamps nearest the camera really light what's under them: people, cars, walls.
+  // (Every lamp also paints a pool of light on the road; these few do the rest.)
+  lampLights(lit) {
+    const scene = this.gfx.scene, cam = this.gfx.camera.position;
+    if (!this.lamps) {
+      this.lamps = [];
+      for (let k = 0; k < 6; k++) { const l = new THREE.PointLight(0xffc98a, 0, 20, 1.4); scene.add(l); this.lamps.push(l); }
+      this.lampPick = 0;
+    }
+    // which lamps: worked out a few times a second, not every frame
+    if (lit > 0.02 && --this.lampPick <= 0) {
+      this.lampPick = 15;
+      const near = this.world.city.lamps.map((l) => ({ l, d: (l.x - cam.x) ** 2 + (l.z - cam.z) ** 2 })).sort((a, b) => a.d - b.d).slice(0, 6);
+      near.forEach(({ l }, k) => this.lamps[k].position.set(l.x + Math.sin(l.h) * 2, 6.6, l.z + Math.cos(l.h) * 2));
+    }
+    for (const l of this.lamps) l.intensity = lit * 60;
+  }
+
   headlights(lit) {
     const v = this.world.player.vehicle, hl = this.gfx.head;
     if (!hl) return;
@@ -907,8 +926,10 @@ export class Game {
     // windows, street lamps and headlights come on after dark, and on a dark enough day
     const lit = Math.max(env.night, smoothstep(0.3, 0.9, env.gloom));
     for (const m of this.meshes.night) m.emissiveIntensity = lit * lit * 1.0;
-    for (const m of this.props.lampMats) m.emissiveIntensity = lit * 2;
-    this.props.pools.opacity = lit * 0.7;
+    for (const m of this.props.lampMats) m.emissiveIntensity = lit * 4;
+    this.props.pools.opacity = lit * 0.95;
+    this.lampLights(lit);
+    this.post?.update(env.night, env.gloom);
     this.headlights(lit);
     this.wetLook(wx.wet);
     this.weatherView.update(sky, this.gfx.camera.position, w.time, env.night);

@@ -71,7 +71,7 @@ export function buildProps(city, scene) {
   const head = instanced(new THREE.BoxGeometry(0.45, 0.18, 0.9).translate(0, 7.0, 2.0), headMat, L, false);
   const poolTex = radialTexture();
   const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, color: 0xffc98a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-  const pools = instanced(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2).translate(0, 0.03, 2.0), poolMat, L, false);
+  const pools = instanced(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2).translate(0, 0.03, 2.0), poolMat, L, false);
   pools.receiveShadow = false;
   city.lamps.forEach((l, i) => {
     for (const m of [pole, arm, head, pools]) setAt(m, i, l.x, CURB, l.z, l.h);
