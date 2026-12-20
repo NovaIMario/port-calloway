@@ -933,6 +933,7 @@ export class Game {
     this.props.pools.opacity = lit * 0.2; // faint: the glow pass spreads it
     this.lampLights(lit);
     this.post?.update(env.night, env.gloom);
+    { const v = p.vehicle, s = v && !v.m.air && !v.m.boat ? v.speed : 0; this.post?.speed(Math.max(0, Math.min(1, (s - 28) / 30))); }
     this.post?.knockout(this.respawn > 0 ? Math.min(1, (2.6 - this.respawn) * 2.5) * Math.min(1, this.respawn * 3) : 0);
     this.meshes.neon?.update(lit, w.time, wx.wet);
     this.meshes.billboards?.update(lit);

@@ -15,6 +15,7 @@ const Grade = {
     sat: { value: 1.1 },
     contrast: { value: 1.05 },
     vignette: { value: 0.25 },
+    blur: { value: 0 },                                   // speed: the edges of the picture streak
     mono: { value: 0 },                                   // knocked out: the colour drains away
     monoTint: { value: new THREE.Vector3(1.0, 0.92, 0.9) },
     warm: { value: new THREE.Vector3(1.02, 1.0, 0.97) }, // highlights
@@ -22,10 +23,18 @@ const Grade = {
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float sat, contrast, vignette, mono; uniform vec3 warm, cool, monoTint; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float sat, contrast, vignette, mono, blur; uniform vec3 warm, cool, monoTint; varying vec2 vUv;
     void main(){
       vec4 c = texture2D(tDiffuse, vUv);
       vec3 x = c.rgb;
+      if (blur > 0.001) {
+        // radial streaks, none in the middle of the screen, most at the edges
+        vec2 dir = vUv - 0.5;
+        float k = blur * smoothstep(0.05, 0.45, length(dir));
+        vec3 acc = x;
+        for (int i = 1; i < 8; i++) acc += texture2D(tDiffuse, vUv - dir * k * float(i) * 0.012).rgb;
+        x = acc / 8.0;
+      }
       float l = dot(x, vec3(0.2126, 0.7152, 0.0722));
       x = mix(vec3(l), x, sat);                                       // colour
       x = x * mix(cool, warm, smoothstep(0.15, 0.75, l));             // split tone
@@ -67,6 +76,8 @@ export class Post {
   }
 
   // 0..1: how far the picture has drained to grey (the player is down)
+  speed(k) { this.grade.uniforms.blur.value = k; }
+
   knockout(k) { this.grade.uniforms.mono.value = k; this.grade.uniforms.vignette.value += 0.35 * k; }
 
   setSize(w, h) {
