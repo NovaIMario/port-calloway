@@ -65,6 +65,7 @@ Everything is original and generated in code: the city, the cars, the people, th
 | R | reload (on foot, or a pistol or SMG in a car) |
 | T | change radio station |
 | C | camera distance |
+| V | cinematic camera while driving (cuts between roadside, chase, aerial and wheel shots) |
 | H | horn |
 | G / X | on foot: say hello to someone / have a go at them |
 | F / Enter / Space | in a scene: skip a line. On foot near a clue: take a closer look |

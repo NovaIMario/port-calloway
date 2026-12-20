@@ -67,6 +67,7 @@ export class Input {
       map: this.hit('KeyM'),
       pause: this.hit('Escape', 'KeyP'),
       camera: this.hit('KeyC'),
+      cine: this.hit('KeyV'),
       lookX: this.mdx * 0.0025 * sensitivity,
       lookY: this.mdy * 0.0025 * sensitivity,
       lookBack: this.down('KeyQ'),

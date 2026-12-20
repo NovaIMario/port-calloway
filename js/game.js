@@ -918,6 +918,7 @@ export class Game {
     if (c && d.shot) this.rig.cinematic(dt, d.shot, d.shotK);
     else if (c) {
       if (c.camera) this.rig.mode = (this.rig.mode + 1) % 3;
+      if (c.cine && p.vehicle && !p.vehicle.m.air) { this.rig.cine = !this.rig.cine; this.rig.shot = null; this.hud.notice(this.rig.cine ? 'Cinematic camera on (V to turn off)' : 'Cinematic camera off'); }
       this.rig.update(dt, p, c);
     }
     this.storyView.update(d, this.effects, w.time);
