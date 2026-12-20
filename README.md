@@ -122,7 +122,7 @@ Let go of everything and the helicopter hovers; the plane keeps flying at cruise
 node --test
 ```
 
-There are 129 tests. They cover:
+There are 134 tests. They cover:
 
 - city generation: connectivity, no overlaps, places next to roads
 - driving physics, including grip and braking on wet roads
