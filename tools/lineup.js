@@ -124,6 +124,7 @@ rows.forEach((row, ri) => row.forEach((c, k) => {
   const x = (k - (row.length - 1) / 2) * GAP + (ri % 2) * GAP / 2, z = -ri * ROW;
   // one object per person for the whole run: the renderer keeps their state keyed on it
   const p = { ...c.look, x, y: 0, z, h: 0, vx: 0, vz: 0, phase: k * 0.7, label: c.label, home: { x, z }, crowdCop: !!c.cop };
+  p.own = { shirt: p.shirt, trousers: p.trousers, hair: p.hair, sleeves: p.sleeves }; // what the police poses dress over
   people.push(p);
 }));
 $('count').textContent = `${people.length} people`;
@@ -145,7 +146,7 @@ for (const p of people) {
 }
 
 // ---- state, keys and the camera ----
-const st = { i: 0, pitch: 0, paused: false, t: 0, night: false };
+const st = { i: 0, pitch: 0, paused: false, t: 0, night: false, only: null };
 const sel = $('jump');
 POSES.forEach((p, k) => sel.add(new Option(p.name, k)));
 function setPose(k) {
@@ -189,8 +190,13 @@ view(0);
 setPose(Math.min(POSES.length - 1, parseInt(location.hash.slice(1), 10) || 0));
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
-// for scripted screenshots: window.lineup.pose(k), .view(k), .night(on), .poses
-window.lineup = { pose: setPose, view, night: setNight, poses: POSES.map((p) => p.name), people };
+// for scripted screenshots: window.lineup.pose(k), .view(k), .night(on), .poses, .cam(eye, target)
+// to put the camera anywhere, and .only([indices into people]) to show just those (null: everyone)
+window.lineup = {
+  pose: setPose, view, night: setNight, poses: POSES.map((p) => p.name), people,
+  cam: (e, a) => { camera.position.set(...e); controls.target.set(...a); controls.update(); },
+  only: (list) => { st.only = list ? new Set(list) : null; },
+};
 
 // ---- every frame ----
 let last = performance.now();
@@ -202,10 +208,11 @@ function frame(now) {
   const P = POSES[st.i];
   let seat = 0;
   for (const p of people) {
-    Object.assign(p, RESET);
+    Object.assign(p, RESET, p.own);
     p.x = p.home.x; p.z = p.home.z; p.y = 0;
     if (p.crowdCop) Object.assign(p, { cop: true, armed: true, weapon: 'pistol' });
     P.set(p, st.t, st.paused ? 0 : dt, st);
+    if (st.only && !st.only.has(people.indexOf(p))) p.hidden = true;
     if (p.pose === 'sit') { seats.setMatrixAt(seat++, new THREE.Matrix4().makeTranslation(p.x, 0.225, p.z - 0.12)); }
   }
   seats.count = seat;

@@ -63,7 +63,7 @@ const aimDir = [0, 0, 1], aimUp = [0, 1, 0], gO = [0, 0, 0], gX = [1, 0, 0], gY 
 const a = [0, 0, 0], b = [0, 0, 0], E = [0, 0, 0], Wr = [0, 0, 0], U = [0, 0, 0], F = [0, 0, 0], HX = [0, 0, 0];
 const X = [0, 0, 0], Y = [0, 0, 0], Z = [0, 0, 0], P = [0, 0, 0], Q = [0, 0, 0], K0 = [0, 0, 0], K1 = [0, 0, 0];
 const KT = new Float32Array(12), KP = Array.from({ length: 12 }, () => [0, 0, 0]);
-const C = { moveW: 0, runW: 0, idleW: 0, sR: 0, sL: 0, amp: 0, br: 0, handS: 1, weapon: null, mdx: 0, mdz: 1 };
+const C = { moveW: 0, runW: 0, idleW: 0, sR: 0, sL: 0, amp: 0, br: 0, handS: 1, weapon: null, mdx: 0, mdz: 1, oneHand: false };
 const LIE_LEGS = [-0.16, 0.14, -0.03, 0, -0.35, 0, 0.15, 0.15, 0, 0, 0.35, 0];
 
 const chestP = (o, x, y, z) => point(o, CS, 0, x, y, z);   // where a point of the chest (rest pose) is now
@@ -186,11 +186,14 @@ function aimArm(A, i, level) {
   const W = C.weapon;
   const dir = level ? set(K0, 0, 0, 1) : aimDir, up = level ? set(K1, 0, 1, 0) : aimUp;
   if (W === 'grenade') { chestP(P, -0.24, 1.64, -0.12); put(A, i, P, -0.1, 0.75, -0.65, 0, 0.65, 0.75, -0.6, -0.8, -0.2); return; }
-  if (STOCK[W]) { chestP(P, -0.125, 1.405, 0.075); add(P, P, dir, STOCK[W] - 0.02); add(P, P, up, -0.05); }   // butt in the shoulder
+  // a stock's butt in the shoulder pocket, high enough for the cheek to rest on it with the eye
+  // over the sights (the hand is the stock's length in front, the stock's middle a little above it)
+  if (STOCK[W]) { chestP(P, -0.095, 1.45, 0.085); add(P, P, dir, STOCK[W]); add(P, P, up, -0.035); }
   else if (W === 'launcher') { chestP(P, -0.165, 1.495, 0); add(P, P, up, 0.05); add(P, P, dir, 0.22); }   // tube on the shoulder
-  else { chestP(P, -0.03, 1.415, 0.06); add(P, P, dir, 0.44); add(P, P, up, -0.03); }                     // both arms out
+  else if (C.oneHand) { chestP(P, -0.14, 1.47, 0.06); add(P, P, dir, 0.5); add(P, P, up, -0.03); }        // one arm out from the shoulder
+  else { chestP(P, -0.03, 1.5, 0.06); add(P, P, dir, 0.45); add(P, P, up, -0.03); }                       // both arms out, sights at the eyes
   const long = STOCK[W] || W === 'launcher';
-  put(A, i, P, dir[0], dir[1], dir[2], up[0], up[1], up[2], long ? -1 : -0.55, long ? -0.45 : -0.85, long ? 0 : -0.1);
+  put(A, i, P, dir[0], dir[1], dir[2], up[0], up[1], up[2], long ? -0.6 : -0.55, long ? -0.8 : -0.85, long ? -0.05 : -0.1);
 }
 
 function rightLive(A, mode, t) {
@@ -366,6 +369,7 @@ export function posePerson(p, st, t, o, out, oi, held) {
   else if (pose === 'kneel') lm = L_KNEEL;
   else if (pose === 'sit') lm = L_SIT;
   else if (rm === R_GUARD) lm = L_GUARD;
+  C.oneHand = lm !== L_GRIP;
   const bm = chute ? BODY_CHUTE : pose === 'kneel' ? BODY_KNEEL : pose === 'sit' ? BODY_SIT : BODY_GAIT;
   C.idleW = (1 - C.moveW) * (bm === BODY_GAIT ? 1 : 0) * (dead ? 0 : 1) * (1 - st.down);
 
@@ -394,7 +398,11 @@ export function posePerson(p, st, t, o, out, oi, held) {
   st.aimW += ((rm === R_AIM ? 1 : 0) - st.aimW) * ease(12);
   const pitch = clamp(p.aimPitch || 0, -0.9, 0.9), aw = st.aimW;
   BV[9] += pitch * 0.35 * aw; BV[14] += pitch * 0.4 * aw;
-  if (longGun) { BV[10] -= 0.12 * aw; BV[16] -= 0.12 * aw; BV[14] += 0.08 * aw; } // cheek on the stock
+  // a stock: shoulders turned a little from the target (the head turned back to it), the chest
+  // tipped toward the gun and the head down onto the stock, tilted toward it; a pistol: chin down
+  if (STOCK[W]) { BV[10] -= 0.12 * aw; BV[11] += 0.06 * aw; BV[12] += 0.12 * aw; BV[14] += 0.2 * aw; BV[15] += 0.12 * aw; BV[16] += 0.3 * aw; }
+  else if (W === 'launcher') { BV[10] -= 0.12 * aw; BV[15] += 0.12 * aw; BV[16] += 0.12 * aw; BV[14] += 0.06 * aw; }
+  else BV[14] += 0.08 * aw;
   if (rm === R_PHONE) BV[14] += 0.06;
   // a punch, a bat or a throw turns the shoulders into it
   let swingQ = -1;

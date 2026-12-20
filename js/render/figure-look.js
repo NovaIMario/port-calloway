@@ -31,7 +31,8 @@ const HAT_KINDS = [[null, 78], ['cap', 9], ['beanie', 8], ['trilby', 5]];
 const HAT_COLOURS = [0x2b2f36, 0x1f2f4f, 0x9c1f24, 0x3b3b3b, 0x4a3b2c, 0x2f6db5, 0x2f5a3a, 0xc9b28a];
 const MALE_TOPS = [['tee', 24], ['shirt', 22], ['jacket', 20], ['hoodie', 14], ['coat', 10], ['vest', 5], ['overalls', 5]];
 const FEM_TOPS = [['tee', 20], ['shirt', 18], ['jacket', 18], ['dress', 16], ['hoodie', 10], ['coat', 13], ['vest', 5]];
-const INNERS = [0xeeeeea, 0xe8e4da, 0xdde3ea, 0x2b2f36, 0x8a8f99, 0xd8cfb8];
+const INNERS = [0xeeeeea, 0xe8e4da, 0xdde3ea, 0x8a8f99, 0xd8cfb8];
+const DARK_INNER = 0x2b2f36; // only under a light jacket: on a dark one it reads as a black stripe
 const TIES = [0x9c1f24, 0x1f2f4f, 0x2b2f36, 0x6d2e46, 0x2f5a3a, 0xc9a25a];
 const ACCENTS = [0xe0703a, 0xf2c230, 0xf2efe6, 0x4ab0b5, 0xb8456a, 0x2b2f36];
 const MALE_BOTTOMS = [['trousers', 82], ['shorts', 18]];
@@ -58,7 +59,8 @@ export function resolveLook(p, L) {
   L.hatColor = p.hatColor ?? (L.hat === 'police' ? 0x162236 : pick(r(13), HAT_COLOURS));
   L.top = p.top ?? (p.cop ? 'shirt' : pickW(r(14), fem ? FEM_TOPS : MALE_TOPS));
   L.sleeves = p.sleeves ?? r(15) < 0.6;
-  L.inner = p.inner ?? pick(r(16), INNERS);
+  const ri = r(16);
+  L.inner = p.inner ?? (light(L.shirt) > 0.55 && ri < 0.25 ? DARK_INNER : pick(ri, INNERS));
   const collared = L.top === 'shirt' || L.top === 'jacket' || L.top === 'coat' || L.top === 'vest';
   L.tie = p.tie ?? (p.cop ? 0x15171c : collared && r(17) < 0.22 ? pick(r(18), TIES) : 0);
   L.accent = p.accent ?? (p.cop ? 0xd7a43b : r(19) < 0.25 ? pick(r(20), ACCENTS) : L.shirt);

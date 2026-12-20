@@ -56,7 +56,7 @@ function skinDepth(sh) {
 // ---- what people hold, besides the guns of render/guns.js ----
 // An umbrella from the hand (y = 0) up: a stick and an eight-panel canopy over the head.
 function umbrellaGeometry() {
-  const g = new Geo(), n = 8, r = 0.62, top = 1.0, rim = 0.76;
+  const g = new Geo(), n = 8, r = 0.52, top = 0.78, rim = 0.58; // about a metre across, held at the chest
   for (let i = 0; i < n; i++) {
     const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
     const p0 = [Math.cos(a0) * r, rim, Math.sin(a0) * r], p1 = [Math.cos(a1) * r, rim, Math.sin(a1) * r];
@@ -185,6 +185,7 @@ class Figures {
     mesh.customDepthMaterial = this.depth;
     mesh.castShadow = shadow; mesh.receiveShadow = true;
     mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false;
+    mesh.userData.people = true; // for tools that count what the people cost
     this.scene.add(mesh);
     return { mesh, attr, rows: attr.array, n: 0 };
   }
@@ -195,6 +196,7 @@ class Figures {
     if (colours) mesh.setColorAt(0, TMPC.setRGB(1, 1, 1));
     mesh.count = 0; mesh.castShadow = shadow;
     mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false;
+    mesh.userData.people = true;
     this.scene.add(mesh);
     return { mesh, n: 0 };
   }
@@ -293,6 +295,7 @@ export class CrowdRenderer {
     f.begin();
     for (let i = 0; i < n; i++) {
       const p = people[i];
+      if (p.hidden) continue; // as the player is, in a vehicle
       const id = p.weapon || (p.armed ? 'pistol' : null), W = id ? WEAPONS[id] : null; // the police carry pistols
       o.weapon = W ? id : null;
       o.armed = !!p.armed && !!W && !W.melee;
