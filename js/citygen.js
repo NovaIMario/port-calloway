@@ -371,7 +371,9 @@ function buildBeach(city) {
     const x = x0 + r() * (x1 - x0);
     if (!clear(x, z) || r() < 0.25) continue;
     const kind = r() < 0.6 ? 'umbrella' : 'towel';
-    city.beach.push({ kind, x, z, h: r() * Math.PI * 2, c: Math.floor(r() * 8), lounger: r() < 0.45 });
+    const item = { kind, x, z, h: r() * Math.PI * 2, c: Math.floor(r() * 8), lounger: r() < 0.45 };
+    if (Math.abs(x - x0 - 14) < 9 && Math.abs(z + 60) < 9) continue; // the volleyball court (after the draws, so the rest stay put)
+    city.beach.push(item);
     if (kind === 'umbrella') city.colliders.push({ type: 'circle', x, z, r: 0.15, h: 2.4, kind: 'pole' });
   }
   for (const z of [-380, -150, 60, 330]) {

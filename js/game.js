@@ -10,6 +10,8 @@ import { Harbour, MOORINGS } from './boats.js';
 import { Birds } from './birds.js';
 import { WeatherView } from './render/weather.js';
 import { BirdView } from './render/birds.js';
+import { BeachLife } from './beachlife.js';
+import { BeachView } from './render/beachlife.js';
 import { setSea } from './render/boats.js';
 import { WATER_Y } from './city.js';
 import { Combat, WEAPONS, GUNS, ARMS, blast } from './combat.js';
@@ -74,6 +76,8 @@ export class Game {
     this.harbour = new Harbour(world);
     this.birds = new Birds(world);
     world.systems.push(this.traffic, this.police, this.peds, this.harbour, this.birds);
+    this.beach = new BeachLife(world); // the people on Calloway Beach
+    world.systems.push(this.beach);
     this.combat = new Combat(world);
     this.director = new Director(world, { police: this.police });
     this.jobs = new JobContext(this);
@@ -93,6 +97,7 @@ export class Game {
     this.searchlight = new Searchlight(gfx.scene);
     this.weatherView = new WeatherView(gfx.scene);
     this.birdView = new BirdView(gfx.scene);
+    this.beachView = new BeachView(gfx.scene);
     this.sky = { cloud: 0, rain: 0, fog: 0, wind: 0, flash: 0, time: 0, strikes: [] };
     this.told = {};     // one-off hints already given this session
     this.gullT = 4;     // seconds to the next gull cry
@@ -452,6 +457,7 @@ export class Game {
             this.effects.muzzle(e.x0, e.y0, e.z0);
             this.audio.gun(e.weapon, this.near({ x: e.x0, z: e.z0 }));
             this.peds.scare(e.x0, e.z0, 30);
+            this.beach.scare(e.x0, e.z0, 40);
           }
           break;
         case 'gunfire': // the player pulled the trigger
@@ -459,6 +465,7 @@ export class Game {
           this.audio.gun(e.weapon, 1);
           this.peds.scare(e.x, e.z, 45);
           this.birds.scare(e.x, e.z, 70);
+          this.beach.scare(e.x, e.z, 60);
           // a gunfight with Halloran's men is self-defence: nobody phones that in
           if (this.gunfireReport <= 0 && !this.director.fighting()) { this.gunfireReport = 1.5; pol.report(e); }
           break;
@@ -471,6 +478,7 @@ export class Game {
           }
           this.peds.scare(e.x, e.z, 45);
           this.birds.scare(e.x, e.z, 90);
+          this.beach.scare(e.x, e.z, 70);
           break;
         case 'throw': this.audio.punch(false); this.peds.scare(e.x, e.z, 12); break;
         case 'plop': this.effects.splash(e.x, -2.2, e.z, 12); this.audio.splash(this.near(e) * 0.5); break;
@@ -947,6 +955,7 @@ export class Game {
     this.weatherView.update(sky, this.gfx.camera.position, w.time, env.night);
     setSea(wx.wind);
     this.birdView.update(this.birds.list, w.time);
+    this.beachView.update(this.beach, w.time, this.gfx.camera.position);
     this.chopperLight(env);
     this.props.updateSignals(w.time);
     this.meshes.water.material.map.offset.set(w.time * 0.004, w.time * 0.0025);
