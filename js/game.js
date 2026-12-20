@@ -811,7 +811,7 @@ export class Game {
     const scene = this.gfx.scene, cam = this.gfx.camera.position;
     if (!this.lamps) {
       this.lamps = [];
-      for (let k = 0; k < 6; k++) { const l = new THREE.PointLight(0xffc98a, 0, 20, 1.4); scene.add(l); this.lamps.push(l); }
+      for (let k = 0; k < 6; k++) { const l = new THREE.PointLight(0xffc98a, 0, 16, 1.2); scene.add(l); this.lamps.push(l); }
       this.lampPick = 0;
     }
     // which lamps: worked out a few times a second, not every frame
@@ -820,7 +820,7 @@ export class Game {
       const near = this.world.city.lamps.map((l) => ({ l, d: (l.x - cam.x) ** 2 + (l.z - cam.z) ** 2 })).sort((a, b) => a.d - b.d).slice(0, 6);
       near.forEach(({ l }, k) => this.lamps[k].position.set(l.x + Math.sin(l.h) * 2, 6.6, l.z + Math.cos(l.h) * 2));
     }
-    for (const l of this.lamps) l.intensity = lit * 60;
+    for (const l of this.lamps) l.intensity = lit * 14;
   }
 
   headlights(lit) {

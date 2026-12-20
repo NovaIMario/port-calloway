@@ -6,7 +6,7 @@ import { clamp, lerp, smoothstep } from '../util.js';
 // Keyframes by sun elevation (sine of the angle above the horizon).
 const KEYS = [
   // night is moonlit blue rather than black: enough sky light to read streets, cars and people
-  { e: -0.35, top: 0x101c40, hor: 0x2c3a66, light: 0xa8b8f0, li: 1.0, hemi: 0x7890cc, gnd: 0x3e4250, hi: 1.3, fog: 0x202b52, night: 1 },
+  { e: -0.35, top: 0x101c40, hor: 0x2c3a66, light: 0xa8b8f0, li: 1.1, hemi: 0x7c94d0, gnd: 0x44485a, hi: 1.45, fog: 0x222e56, night: 1 },
   { e: -0.08, top: 0x22305e, hor: 0x845a74, light: 0xa8b0dc, li: 0.9, hemi: 0x7a84bc, gnd: 0x44404c, hi: 1.35, fog: 0x4c4062, night: 0.95 },
   { e: 0.03, top: 0x34508a, hor: 0xf09060, light: 0xff9a5c, li: 1.0, hemi: 0x8a90b8, gnd: 0x3a3030, hi: 0.8, fog: 0xc98a72, night: 0.55 },
   { e: 0.16, top: 0x4a84c6, hor: 0xffd3a4, light: 0xffd2a2, li: 2.2, hemi: 0xb8cce8, gnd: 0x5a5448, hi: 1.0, fog: 0xe8cfb0, night: 0 },
