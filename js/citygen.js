@@ -51,7 +51,7 @@ export function generateCity(seed = 1912) {
   const city = {
     ...L, seed, buildings: [], surfaces: [], trees: [], lamps: [], signals: [], containers: [],
     parking: [], ramps: [], railings: [], cranes: [], signs: [], pois: {}, colliders: [], round: [],
-    shops: [], awnings: [], pickupSpots: [],
+    shops: [], awnings: [], pickupSpots: [], beach: [],
   };
 
   const addBuilding = (rect, h, style, opts = {}) => {
@@ -204,6 +204,7 @@ export function generateCity(seed = 1912) {
   city.pois.ferry = { x: -20, z: 560, h: Math.PI, name: 'Ferry Terminal', road: { x: -20, z: 512 } };
   city.pois.arena = { x: 303, z: 0, h: 0, name: 'Calloway Arena', road: { x: 303, z: 0 } };
   city.pois.lighthouse = { x: 548, z: -520, h: 0, name: 'Gull Point Lighthouse', road: { x: 497, z: -480 } };
+  buildBeach(city);
   return city;
 }
 
@@ -357,6 +358,30 @@ function buildCoast(city, r, addTree, addBuilding) {
   city.signs.push({ x: -20, z: 584.9, y: 5.5, h: Math.PI, w: 14, text: 'FERRY', bg: '#20507a', fg: '#ffffff' });
   city.round.push({ x: 548, z: -520, r: 4, h: 28, kind: 'lighthouse' });
   city.colliders.push({ type: 'circle', x: 548, z: -520, r: 4, h: 28, kind: 'building' });
+}
+
+// Beach life on Calloway Beach: umbrellas over towels and loungers in loose groups, lifeguard
+// towers, a volleyball net. Its own random stream, so it never shifts the rest of the city.
+function buildBeach(city) {
+  const r = mulberry32(5150);
+  const x0 = line(N) + HALF_ROAD + 22, x1 = LAND.x1 - 9;
+  const clear = (x, z) => Math.abs(z - 120) > 16 && Math.abs(z - 200) > 34 && z > LAND.z0 + 40 && z < LAND.z1 - 20 && Math.hypot(x - 548, z + 520) > 30;
+  for (let z = LAND.z0 + 45; z < LAND.z1 - 25; z += 3.5 + r() * 5) {
+    const x = x0 + r() * (x1 - x0);
+    if (!clear(x, z) || r() < 0.25) continue;
+    const kind = r() < 0.6 ? 'umbrella' : 'towel';
+    city.beach.push({ kind, x, z, h: r() * Math.PI * 2, c: Math.floor(r() * 8), lounger: r() < 0.45 });
+    if (kind === 'umbrella') city.colliders.push({ type: 'circle', x, z, r: 0.15, h: 2.4, kind: 'pole' });
+  }
+  for (const z of [-380, -150, 60, 330]) {
+    const x = x0 + 4;
+    if (!clear(x, z)) continue;
+    city.beach.push({ kind: 'tower', x, z, h: Math.PI / 2 });
+    city.colliders.push({ type: 'box', x0: x - 1.3, x1: x + 1.3, z0: z - 1.3, z1: z + 1.3, h: 3.6, kind: 'tower' });
+  }
+  city.beach.push({ kind: 'net', x: x0 + 14, z: -60, h: 0 });
+  city.colliders.push({ type: 'circle', x: x0 + 14 - 4.5, z: -60, r: 0.12, h: 2.4, kind: 'pole' });
+  city.colliders.push({ type: 'circle', x: x0 + 14 + 4.5, z: -60, r: 0.12, h: 2.4, kind: 'pole' });
 }
 
 const STREET_TREES = { midtown: 'round', eastbank: 'palm', strand: 'palm', hillside: 'round', market: 'palm', downtown: 'palm', oldtown: 'round' };
