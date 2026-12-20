@@ -4,9 +4,7 @@
 import * as THREE from 'three';
 import { Geo } from './geo.js';
 import { mulberry32 } from '../util.js';
-import { WATER_Y } from '../city.js';
-
-export const HEAD = { x: -660, z: -600, r: 120, h: 70 };
+import { WATER_Y, HEAD, headSurface } from '../city.js';
 
 // a 5 x 7 block font, just the letters we need
 const FONT = {
@@ -18,12 +16,7 @@ const FONT = {
   Y: ['10001', '10001', '01010', '00100', '00100', '00100', '00100'],
 };
 
-export function hillHeight(x, z) {
-  const d = Math.hypot(x - HEAD.x, z - HEAD.z) / HEAD.r;
-  if (d >= 1) return WATER_Y - 1;
-  const n = Math.sin(x * 0.05) * Math.cos(z * 0.043) * 0.06 + Math.sin(x * 0.13 + z * 0.11) * 0.025;
-  return WATER_Y - 1 + (HEAD.h + 1) * (Math.cos(d * Math.PI) * 0.5 + 0.5) ** 1.3 * (1 + n);
-}
+const hillHeight = headSurface;
 
 export function buildLandmark(scene) {
   const r = mulberry32(31);

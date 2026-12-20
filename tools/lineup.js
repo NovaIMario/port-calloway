@@ -65,7 +65,7 @@ pose('reload (live, pistol)', (p, t) => {
 });
 pose('talk', (p) => { p.talk = 1; });
 pose('talk, head turned', (p, t) => { p.talk = 1; p.headYaw = Math.sin(t * 0.8) * 1.1; });
-for (const k of ['crossed', 'hips', 'kneel', 'sit', 'point']) pose(`pose: ${k}`, (p) => { p.pose = k; if (k === 'point') Object.assign(p, { armed: true, weapon: 'pistol' }); });
+for (const k of ['crossed', 'hips', 'kneel', 'sit', 'point', 'lie', 'prone', 'recline', 'ground']) pose(`pose: ${k}`, (p) => { p.pose = k; if (k === 'point') Object.assign(p, { armed: true, weapon: 'pistol' }); });
 pose('hands up', (p) => { p.armsUp = true; });
 pose('punch', (p, t) => { p.punchT = Math.max(0, 0.35 - (t % 1.2)); p.weapon = 'fist'; });
 pose('bat swing', (p, t) => { p.punchT = Math.max(0, 0.35 - (t % 1.2)); p.weapon = 'bat'; p.armed = false; });

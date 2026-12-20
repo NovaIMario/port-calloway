@@ -89,10 +89,10 @@ export function createScene(canvas) {
   const envScene = new THREE.Scene();
   envScene.add(new THREE.Mesh(sky.geometry, sky.material));
   const pmrem = new THREE.PMREMGenerator(renderer);
-  let envRT = null, envAt = -1e9;
+  let envRT = null, envAt = -1e9, envEvery = 2500;
   function refreshEnv(force = false) {
     const now = performance.now();
-    if (!force && now - envAt < 2500) return;
+    if (!force && now - envAt < envEvery) return;
     envAt = now;
     const rt = pmrem.fromScene(envScene, 0.02, 1, 4000);
     scene.environment = rt.texture;
@@ -193,5 +193,7 @@ export function createScene(canvas) {
   }
   window.addEventListener('resize', resize);
   resize();
-  return { renderer, scene, camera, sun, hemi, head, setTime, resize, env, refreshEnv };
+  return { renderer, scene, camera, sun, hemi, head, setTime, resize, env, refreshEnv, setEnvEvery: (ms) => { envEvery = ms; },
+    // the sun's shadow map: a new size means dropping the old map so it is rebuilt
+    setShadowSize(n) { if (sun.shadow.mapSize.x === n) return; sun.shadow.mapSize.set(n, n); sun.shadow.map?.dispose(); sun.shadow.map = null; } };
 }

@@ -37,15 +37,23 @@ Everything is original and generated in code: the city, the cars, the people, th
 - **The story: twelve jobs.** Ash comes home to the harbour to help Bea keep her garage out of Councillor Halloran's hands. It starts with a road test, a debt and a street race. Then come a gunfight on the garage forecourt, a ledger that goes missing inside police HQ, a fake police convoy, a garage burnt out in the night, a sniper's roof over the docks and a storm at the Northpoint lighthouse. Characters walk, talk and fight beside you in scenes played in the world: the camera cuts between speakers, with letterbox bars and subtitles, and Enter, Space or a click skips a line. Twice you choose what happens. What you decide about Mo, and what you do with Halloran at the end, changes the scenes after it.
 - **The Ferryman, a side case for Detective Ruiz.** Old men linked to a ferry that sank in 1971 are turning up dead on the waterfront at night, each holding a brass ferry token. Walk round each crime scene and press F at the clues, chase down a suspect at the Ferry Market and catch a boat out at sea. Then put it together on Ruiz's case board: pick the wrong suspect and Ruiz tells you why it can't be them. Five jobs, with a chase on the old ferry pier at the end.
 - **The Calloway Gazette.** After a big story job the morning paper reports it, along with the small print about your own crimes, stunts and taxi fares. Calloway FM reads the news out next time you're in a car, and the latest headline is shown on the pause screen.
-- **Day and night** with a sky shader, drifting clouds, lit windows, street lamps and moonlight.
+- **Day and night** with a sky shader, drifting clouds, lit windows, street lamps and moonlight. Middays are deep blue and sunny, evenings go gold, then pink, then purple, and nights are moonlit blue rather than black. Bright things glow (lamps, lit windows, headlights, neon, fire), the picture gets a light colour grade, and the sea reflects the sky above it.
+- **Neon nightlife.** The Strand, the market streets, Old Town and Downtown have glowing tube lighting on their buildings, hanging signs (BAR, HOTEL, CLUB, DINER...), neon frames round the shop signs, and coloured light spilling onto the pavement, stronger when it's wet. Rooftop billboards advertise made-up local businesses, and Halloran's campaign.
+- **The look of the place.** Curved palms line the Strand, Eastbank, the market and Downtown. Buildings have cornices, parapets, stone plinths, ledges, air-con boxes and rooftop water tanks. Calloway Beach has umbrellas, towels, loungers, lifeguard towers and a volleyball net, with turquoise shallows and surf. Off the north-west shore, the Calloway Head headland carries the town's name in giant letters, lit up at night; you can land a boat and climb it.
+- **Photo mode.** Press O to freeze the world, hide the HUD and fly a free camera round the player. Pick a filter (warm, cool, noir, vivid, sunset), set the vignette and zoom, then take a photo that downloads as a PNG.
+- **Explosions** with a white-hot core, a rolling fireball, a column of black smoke, a dust ring and burning debris. Get knocked down and the picture drains to grey in slow motion. Above 100 km/h the edges of the screen streak. The glow and colour effects can be switched off in the pause menu if the game runs slowly.
+- **Graphics quality** in the pause menu: Low, Medium, High or Auto, which watches the frame rate and steps the resolution, shadows, glow, street-lamp lights and sky reflections down (or back up) to keep things smooth, plus an optional frame-rate counter.
 - **Weather.** Clear spells, overcast, rain, thunderstorms and fog come and go on their own.
   - Rain soaks the roads, so cars grip less and take longer to stop. The streets go dark and shiny, the crowds thin out and people put up umbrellas.
   - In a storm, lightning forks down and the thunder follows the flash, later the further off the strike.
   - Fog and heavy rain shorten how far anyone can see, the police and witnesses included.
   - On a dark enough day the street lamps and windows come on.
+- **Beach life.** On a fine day Calloway Beach fills up: people sunbathe on their towels and loungers, lifeguards watch from their towers, four play volleyball over the net and joggers run along the waterline. Fewer come out under cloud and they pack up and leave in the rain and at dusk. Fire a gun or drive onto the sand and they run.
 - **Birds.** Gulls wheel over the harbour, the piers and the beach, and sit on roofs and the water. Pigeons strut about the park and the Old Town. Walk up to them or fire a gun and they take off. They sit out the night and heavy rain.
 - **Three radio stations** that compose music as you drive (pop, lo-fi and house), plus synthesised engines, tyre screech, sirens, crashes, rain, thunder and gulls.
 - A minimap and a full city map showing shops, your cars, the boats and anyone phoning the police. Your money, guns, cars and clothes are autosaved. Gamepads and touch screens are supported.
+- **GPS.** Click anywhere on the full map to drop a waypoint: the shortest way there by road is drawn in violet on the minimap and the map, recalculated if you stray, and a pillar of light marks the spot in the city until you arrive. While a job is running, the way to its current objective is drawn in yellow the same way (a waypoint you set takes over, in violet), and the objective's blip pulses on the minimap. Walk up to a job's car and a prompt tells you to press F to get in.
+- **Readable HUD.** Subtitles sit on a dark pill, last as long as their text needs, and never repeat the same line within 45 seconds; full-map labels avoid each other (districts in capitals, places smaller); the pause menu scrolls on small windows and 'Restart job' needs a second click.
 
 ## Controls
 
@@ -62,10 +70,13 @@ Everything is original and generated in code: the city, the cars, the people, th
 | R | reload (on foot, or a pistol or SMG in a car) |
 | T | change radio station |
 | C | camera distance |
+| V | cinematic camera while driving (cuts between roadside, chase, aerial and wheel shots) |
 | H | horn |
 | G / X | on foot: say hello to someone / have a go at them |
 | F / Enter / Space | in a scene: skip a line. On foot near a clue: take a closer look |
 | M | map |
+| O | photo mode (free camera, filters, saves a PNG; O or Esc to leave) |
+| Click / right-click on the map | set a GPS waypoint / clear it (click the waypoint again to clear it too) |
 | Esc | pause, or leave a shop |
 
 **Flying.**
@@ -111,7 +122,7 @@ Let go of everything and the helicopter hovers; the plane keeps flying at cruise
 node --test
 ```
 
-There are 101 tests. They cover:
+There are 134 tests. They cover:
 
 - city generation: connectivity, no overlaps, places next to roads
 - driving physics, including grip and braking on wet roads
@@ -120,6 +131,7 @@ There are 101 tests. They cover:
 - witnesses: calls getting through, being cut off by a knock-down or a gun, and fog hiding a crime
 - the weather: spells, soaking and drying, visibility and lightning
 - boats: moorings, speed and planing, sliding and leaning, piers and bridges, boarding and swimming ashore, boats on their loops, and police cars stopping at the water's edge
+- the beach: who lies, sits and plays where, the volleyball clearing the net, joggers on the sand, nobody out at night or in the rain, and people running from a gun or a car
 - birds: keeping to their patch, taking off when you come near or fire, and settling at night and in heavy rain
 - the police helicopter: arriving, keeping clear of roofs, holding the heat, leaving and being shot down
 - taxi fares: hailing, pick-up, pay, tips, streaks, and losing a fare to the clock, the police or leaving the cab
@@ -130,6 +142,7 @@ There are 101 tests. They cover:
 - Halloran's gunmen shooting and going down, and cut-scene shots keeping to one side of the conversation
 - greeting and taunting passers-by, bag snatches and muggings
 - the police search area: losing them faster outside it
+- the GPS: shortest routes along connected roads and over the bridges, no route when the roads don't join, rerouting when you stray and arriving
 
 CI runs them on every push, then deploys the game to GitHub Pages.
 

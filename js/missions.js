@@ -16,6 +16,7 @@ export class MissionRunner {
   constructor(ctx) {
     this.ctx = ctx;
     this.done = new Set();
+    this.briefed = new Set();
     this.active = null;
   }
 
@@ -38,7 +39,9 @@ export class MissionRunner {
   start(m) {
     this.active = { m, step: -1, vehicles: {}, t: 0, timer: null, state: {} };
     this.ctx.banner(m.title, m.giver ? `${m.chain ?? 'A job'} from ${m.giver}` : m.chain ?? 'Port Calloway', 3, 'info');
-    for (const [who, text] of m.intro || []) this.ctx.say(nameOf(who), text, 4.5);
+    // the briefing is heard once; trying a job again goes straight to the first step
+    if (!this.briefed.has(m.id)) for (const [who, text] of m.intro || []) this.ctx.say(nameOf(who), text, 4.5);
+    this.briefed.add(m.id);
     this.next();
   }
 

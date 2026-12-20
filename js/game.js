@@ -10,6 +10,8 @@ import { Harbour, MOORINGS } from './boats.js';
 import { Birds } from './birds.js';
 import { WeatherView } from './render/weather.js';
 import { BirdView } from './render/birds.js';
+import { BeachLife } from './beachlife.js';
+import { BeachView } from './render/beachlife.js';
 import { setSea } from './render/boats.js';
 import { WATER_Y } from './city.js';
 import { Combat, WEAPONS, GUNS, ARMS, blast } from './combat.js';
@@ -25,6 +27,9 @@ import { Taxi } from './taxi.js';
 import { Effects } from './render/effects.js';
 import { Markers } from './render/markers.js';
 import { Searchlight } from './render/searchlight.js';
+import { WaypointBeam } from './render/waypoint.js';
+import { Gps, ARRIVE } from './gps.js';
+import { pickObjectiveTarget } from './hudlogic.js';
 import { GameAudio } from './audio.js';
 import { heightAt, rampHeight } from './citygen.js';
 import { MODELS } from './physics.js';
@@ -74,6 +79,8 @@ export class Game {
     this.harbour = new Harbour(world);
     this.birds = new Birds(world);
     world.systems.push(this.traffic, this.police, this.peds, this.harbour, this.birds);
+    this.beach = new BeachLife(world); // the people on Calloway Beach
+    world.systems.push(this.beach);
     this.combat = new Combat(world);
     this.director = new Director(world, { police: this.police });
     this.jobs = new JobContext(this);
@@ -91,8 +98,12 @@ export class Game {
     this.effects = new Effects(gfx.scene);
     this.markers = new Markers(gfx.scene);
     this.searchlight = new Searchlight(gfx.scene);
+    this.gps = new Gps(world.city);               // the waypoint set on the map, and the way there
+    this.questGps = new Gps(world.city);          // the way to the current objective (yellow; your own waypoint wins)
+    this.waypointBeam = new WaypointBeam(gfx.scene);
     this.weatherView = new WeatherView(gfx.scene);
     this.birdView = new BirdView(gfx.scene);
+    this.beachView = new BeachView(gfx.scene);
     this.sky = { cloud: 0, rain: 0, fog: 0, wind: 0, flash: 0, time: 0, strikes: [] };
     this.told = {};     // one-off hints already given this session
     this.gullT = 4;     // seconds to the next gull cry
@@ -301,6 +312,8 @@ export class Game {
     this.gullCries(dt);
     this.jobs.update(dt);
     this.missions.update(dt);
+    if (this.gps.update(dt, p) === 'arrived') this.hud.notice('You have reached your waypoint.', 3);
+    this.objectiveRoute(dt, p);
     d.update(dt);
     this.ambientFires();
     this.record.wanted = Math.max(this.record.wanted, this.police.level);
@@ -452,6 +465,7 @@ export class Game {
             this.effects.muzzle(e.x0, e.y0, e.z0);
             this.audio.gun(e.weapon, this.near({ x: e.x0, z: e.z0 }));
             this.peds.scare(e.x0, e.z0, 30);
+            this.beach.scare(e.x0, e.z0, 40);
           }
           break;
         case 'gunfire': // the player pulled the trigger
@@ -459,6 +473,7 @@ export class Game {
           this.audio.gun(e.weapon, 1);
           this.peds.scare(e.x, e.z, 45);
           this.birds.scare(e.x, e.z, 70);
+          this.beach.scare(e.x, e.z, 60);
           // a gunfight with Halloran's men is self-defence: nobody phones that in
           if (this.gunfireReport <= 0 && !this.director.fighting()) { this.gunfireReport = 1.5; pol.report(e); }
           break;
@@ -471,6 +486,7 @@ export class Game {
           }
           this.peds.scare(e.x, e.z, 45);
           this.birds.scare(e.x, e.z, 90);
+          this.beach.scare(e.x, e.z, 70);
           break;
         case 'throw': this.audio.punch(false); this.peds.scare(e.x, e.z, 12); break;
         case 'plop': this.effects.splash(e.x, -2.2, e.z, 12); this.audio.splash(this.near(e) * 0.5); break;
@@ -765,6 +781,16 @@ export class Game {
     }
   }
 
+  // A route along the roads to the current job's marker, shown on the minimap and the full map.
+  objectiveRoute(dt, p) {
+    const q = this.questGps;
+    const t = this.missions.active && !this.director.cinema ? pickObjectiveTarget(this.jobs.marks, p, !!this.gps.waypoint) : null;
+    if (!t || Math.hypot(t.x - p.x, t.z - p.z) < ARRIVE) { if (q.waypoint) q.clear(); return; }
+    // a moving target (a car being followed) only re-routes when it has gone some way
+    if (!q.waypoint || Math.hypot(q.waypoint.x - t.x, q.waypoint.z - t.z) > 12) q.set(t.x, t.z, p);
+    q.update(dt, p);
+  }
+
   prompt() {
     const w = this.world, p = w.player;
     if (p.vehicle || p.down || this.respawn > 0) return null;
@@ -772,7 +798,10 @@ export class Game {
     if (d.cinema || d.fade) return null;
     if (d.clueNear(p.x, p.z)) return `<kbd>${this.device === 'gamepad' ? 'Y' : this.device === 'touch' ? 'Car' : 'F'}</kbd> take a closer look`;
     const v = w.nearestEnterable();
-    if (v) return v.driver ? `<kbd>F</kbd> pull the driver out of the ${v.m.name}` : `<kbd>F</kbd> get in the ${v.m.name}`;
+    const mark = !v && this.jobs.marks.find((m) => m.vehicle && Math.hypot(m.x - p.x, m.z - p.z) < 6);
+    if (mark) return `Get closer to the car, then press <kbd>${this.device === 'gamepad' ? 'Y' : this.device === 'touch' ? 'Car' : 'F'}</kbd> to get in`;
+    const key = this.device === 'gamepad' ? 'Y' : this.device === 'touch' ? 'Car' : 'F';
+    if (v) return v.driver ? `<kbd>${key}</kbd> pull the driver out of the ${v.m.name}` : `<kbd>${key}</kbd> get in the ${v.m.name}`;
     const s = w.city.shops.find((q) => Math.abs(q.x - p.x) < 5 && Math.abs(q.z - p.z) < 5);
     if (s && s !== this.shopLatch) return `Walk into the doorway to go into ${s.name}`;
     return null;
@@ -817,7 +846,9 @@ export class Game {
       this.lampPick = 0;
     }
     // which lamps: worked out a few times a second, not every frame
-    if (lit > 0.02 && --this.lampPick <= 0) {
+    const n = this.lampCount ?? 6; // the graphics setting: 0, 3 or 6
+    this.lamps.forEach((l, k) => { l.visible = k < n; });
+    if (n > 0 && lit > 0.02 && --this.lampPick <= 0) {
       this.lampPick = 15;
       const near = this.world.city.lamps.map((l) => ({ l, d: (l.x - cam.x) ** 2 + (l.z - cam.z) ** 2 })).sort((a, b) => a.d - b.d).slice(0, 6);
       near.forEach(({ l }, k) => this.lamps[k].position.set(l.x + Math.sin(l.h) * 2, 6.6, l.z + Math.cos(l.h) * 2));
@@ -918,6 +949,7 @@ export class Game {
     if (c && d.shot) this.rig.cinematic(dt, d.shot, d.shotK);
     else if (c) {
       if (c.camera) this.rig.mode = (this.rig.mode + 1) % 3;
+      if (c.cine && p.vehicle && !p.vehicle.m.air) { this.rig.cine = !this.rig.cine; this.rig.shot = null; this.hud.notice(this.rig.cine ? 'Cinematic camera on (V to turn off)' : 'Cinematic camera off'); }
       this.rig.update(dt, p, c);
     }
     this.storyView.update(d, this.effects, w.time);
@@ -930,7 +962,7 @@ export class Game {
     const lit = Math.max(env.night, smoothstep(0.3, 0.9, env.gloom));
     for (const m of this.meshes.night) m.emissiveIntensity = lit * lit * 1.0;
     for (const m of this.props.lampMats) m.emissiveIntensity = lit * 4;
-    this.props.pools.opacity = lit * 0.2; // faint: the glow pass spreads it
+    this.props.pools.opacity = lit * 0.06; // faint: it is added before tone mapping, where a little goes a long way
     this.lampLights(lit);
     this.post?.update(env.night, env.gloom);
     { const v = p.vehicle, s = v && !v.m.air && !v.m.boat ? v.speed : 0; this.post?.speed(Math.max(0, Math.min(1, (s - 28) / 30))); }
@@ -939,12 +971,14 @@ export class Game {
     this.meshes.billboards?.update(lit);
     this.meshes.beach?.update(w.time, env.night);
     this.meshes.landmark?.update(lit);
+    this.meshes.clutter?.update(lit);
     for (const m of this.meshes.signs || []) m.color.setScalar(1 + lit * 0.9);
     this.headlights(lit);
     this.wetLook(wx.wet);
     this.weatherView.update(sky, this.gfx.camera.position, w.time, env.night);
     setSea(wx.wind);
     this.birdView.update(this.birds.list, w.time);
+    this.beachView.update(this.beach, w.time, this.gfx.camera.position);
     this.chopperLight(env);
     this.props.updateSignals(w.time);
     this.meshes.water.material.map.offset.set(w.time * 0.004, w.time * 0.0025);
@@ -955,6 +989,7 @@ export class Game {
     const beacons = this.missions.active ? [] : this.missions.available().filter((m) => m.giver).map((m) => ({ ...this.jobs.point(m.start), letter: m.letter ?? m.giver[0] }));
     this.markers.setBeacons(beacons, w.time, ground);
     this.markers.setShops(w.city.shops, w.time, ground, p, (s) => this.shopClosed(s));
+    this.waypointBeam.update(this.gps.waypoint, w.time, ground);
     this.pickupView?.update(w.pickups, w.time, p);
     this.projectileView?.update(w.projectiles, w.time);
     this.audio.update(dt, w, this.police, env);
@@ -973,6 +1008,7 @@ export class Game {
         target: this.targetMark(),
         weather: this.weatherBadge(env),
         calls: this.callMarks(),
+        gps: this.gps, questGps: this.questGps,
       });
     }
   }

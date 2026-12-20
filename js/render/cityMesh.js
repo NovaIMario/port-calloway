@@ -7,6 +7,7 @@ import { mulberry32, randInt } from '../util.js';
 import { buildNeon, buildBillboards } from './neon.js';
 import { buildBeach } from './beach.js';
 import { buildLandmark } from './landmark.js';
+import { buildClutter } from './clutter.js';
 
 export const SURFACE_COLORS = {
   grass: 0x7fae5c, sand: 0xf0dcaa, paving: 0xd8d3c6, asphalt: 0x65686c, concrete: 0xbab7ae,
@@ -130,6 +131,7 @@ export function buildCityMeshes(city, scene) {
   out.billboards = buildBillboards(city, scene);
   out.beach = buildBeach(city, scene);
   out.landmark = buildLandmark(scene);
+  out.clutter = buildClutter(city, scene);
   if (city.awnings?.length) scene.add(buildAwnings(city.awnings));
   return out;
 }

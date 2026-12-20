@@ -119,8 +119,25 @@ export function onBridge(x, z) {
   return BRIDGES.some((j) => Math.abs(z - line(j)) <= HALF_ROAD + SIDEWALK);
 }
 
+// Calloway Head: a round grassy headland off the north-west corner, with the big sign on it.
+export const HEAD = { x: -660, z: -600, r: 120, h: 70 };
+// The headland's raw surface (below the water near its rim).
+export function headSurface(x, z) {
+  const d = Math.hypot(x - HEAD.x, z - HEAD.z) / HEAD.r;
+  if (d >= 1) return WATER_Y - 1;
+  const n = Math.sin(x * 0.05) * Math.cos(z * 0.043) * 0.06 + Math.sin(x * 0.13 + z * 0.11) * 0.025;
+  return WATER_Y - 1 + (HEAD.h + 1) * (Math.cos(d * Math.PI) * 0.5 + 0.5) ** 1.3 * (1 + n);
+}
+// Its height where it stands out of the sea, or null.
+export function headHeight(x, z) {
+  if (Math.abs(x - HEAD.x) > HEAD.r || Math.abs(z - HEAD.z) > HEAD.r) return null;
+  const y = headSurface(x, z);
+  return y > WATER_Y + 0.25 ? y : null;
+}
+
 export function isWater(x, z) {
   const inLand = x >= LAND.x0 && x <= LAND.x1 && z >= LAND.z0 && z <= LAND.z1;
+  if (!inLand && headHeight(x, z) !== null) return false;
   if (!inLand) return !PIERS.some((p) => x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1);
   if (x > CANAL.x0 && x < CANAL.x1 && !onBridge(x, z)) return true;
   const dx = x - POND.x, dz = z - POND.z;
@@ -130,11 +147,14 @@ export function isWater(x, z) {
 // Height of the ground (ignoring ramps), or null over water.
 export function baseHeight(L, x, z) {
   if (isWater(x, z)) return null;
+  const hh = headHeight(x, z);
+  if (hh !== null) return hh;
   return onRoad(L, x, z) ? 0 : CURB;
 }
 
 // Which named area a point is in, for the HUD.
 export function areaName(L, x, z) {
+  if (headHeight(x, z) !== null) return 'Calloway Head';
   if (isWater(x, z)) return x > CANAL.x0 && x < CANAL.x1 && z > LAND.z0 && z < LAND.z1 ? DISTRICT_NAMES.canal : DISTRICT_NAMES.coast;
   if (PIERS.some((p) => x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1) && z > LAND.z1) return 'Ferry Piers';
   const c = Math.floor((x + HALF) / PITCH), r = Math.floor((z + HALF) / PITCH);

@@ -51,7 +51,7 @@ export function generateCity(seed = 1912) {
   const city = {
     ...L, seed, buildings: [], surfaces: [], trees: [], lamps: [], signals: [], containers: [],
     parking: [], ramps: [], railings: [], cranes: [], signs: [], pois: {}, colliders: [], round: [],
-    shops: [], awnings: [], pickupSpots: [], beach: [],
+    shops: [], awnings: [], pickupSpots: [], beach: [], clutter: [],
   };
 
   const addBuilding = (rect, h, style, opts = {}) => {
@@ -205,6 +205,7 @@ export function generateCity(seed = 1912) {
   city.pois.arena = { x: 303, z: 0, h: 0, name: 'Calloway Arena', road: { x: 303, z: 0 } };
   city.pois.lighthouse = { x: 548, z: -520, h: 0, name: 'Gull Point Lighthouse', road: { x: 497, z: -480 } };
   buildBeach(city);
+  buildClutter(city);
   return city;
 }
 
@@ -370,7 +371,9 @@ function buildBeach(city) {
     const x = x0 + r() * (x1 - x0);
     if (!clear(x, z) || r() < 0.25) continue;
     const kind = r() < 0.6 ? 'umbrella' : 'towel';
-    city.beach.push({ kind, x, z, h: r() * Math.PI * 2, c: Math.floor(r() * 8), lounger: r() < 0.45 });
+    const item = { kind, x, z, h: r() * Math.PI * 2, c: Math.floor(r() * 8), lounger: r() < 0.45 };
+    if (Math.abs(x - x0 - 14) < 9 && Math.abs(z + 60) < 9) continue; // the volleyball court (after the draws, so the rest stay put)
+    city.beach.push(item);
     if (kind === 'umbrella') city.colliders.push({ type: 'circle', x, z, r: 0.15, h: 2.4, kind: 'pole' });
   }
   for (const z of [-380, -150, 60, 330]) {
@@ -382,6 +385,33 @@ function buildBeach(city) {
   city.beach.push({ kind: 'net', x: x0 + 14, z: -60, h: 0 });
   city.colliders.push({ type: 'circle', x: x0 + 14 - 4.5, z: -60, r: 0.12, h: 2.4, kind: 'pole' });
   city.colliders.push({ type: 'circle', x: x0 + 14 + 4.5, z: -60, r: 0.12, h: 2.4, kind: 'pole' });
+}
+
+// Street clutter along the kerbs: benches, bins, fire hydrants, newspaper boxes and bus shelters,
+// kept clear of the lamp posts and the corners. Its own random stream, like the beach.
+const CLUTTER = ['bin', 'bin', 'hydrant', 'news', 'bench', 'bench', 'shelter'];
+function buildClutter(city) {
+  const r = mulberry32(8080), { nodes } = city;
+  const off = HALF_ROAD + 0.8;
+  for (const s of city.segments) {
+    const a = nodes[s.a], b = nodes[s.b];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len < 60) continue;
+    const dx = (b.x - a.x) / len, dz = (b.z - a.z) / len, px = -dz, pz = dx;
+    for (const side of [-1, 1]) {
+      for (const t of [30, 40, 62, 72]) {
+        if (r() < 0.45) continue;
+        const x = a.x + dx * t + px * side * off, z = a.z + dz * t + pz * side * off;
+        if (isWater(x, z) || heightAt(city, x, z) !== CURB) continue;
+        if (city.colliders.some((c) => c.type === 'circle' && Math.hypot(c.x - x, c.z - z) < 2.5)) continue;
+        const kind = CLUTTER[Math.floor(r() * CLUTTER.length)];
+        // facing the pavement, away from the road
+        const h = Math.atan2(px * side, pz * side);
+        city.clutter.push({ kind, x, z, h });
+        city.colliders.push({ type: 'circle', x, z, r: kind === 'bench' || kind === 'shelter' ? 0.6 : 0.3, h: kind === 'shelter' ? 2.5 : 1, kind: 'clutter' });
+      }
+    }
+  }
 }
 
 const STREET_TREES = { midtown: 'round', eastbank: 'palm', strand: 'palm', hillside: 'round', market: 'palm', downtown: 'palm', oldtown: 'round' };

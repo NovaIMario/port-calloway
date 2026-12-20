@@ -61,6 +61,9 @@ export class Post {
     this.composer.addPass(new OutputPass());
     // the grade works on the finished, tone-mapped picture
     this.grade = new ShaderPass(Grade);
+    this.look = null; // photo mode's override of the grade
+    const u = this.grade.uniforms;
+    this.base = { contrast: u.contrast.value, monoTint: u.monoTint.value.clone(), warm: u.warm.value.clone(), cool: u.cool.value.clone() };
     this.composer.addPass(this.grade);
   }
 
@@ -73,16 +76,56 @@ export class Post {
     const u = this.grade.uniforms;
     u.vignette.value = 0.22 + 0.1 * night;
     u.sat.value = 1.1 + 0.06 * night;
+    if (this.look) this.applyLook();
+  }
+
+  // Photo mode: override some of the grade ({sat, contrast, vignette, mono, monoTint, warm, cool};
+  // colours as [r, g, b]). Does nothing while the glow setting is off. resetLook() puts it back.
+  setLook(look) {
+    if (!this.on) { if (this.look) this.resetLook(); return; }
+    this.look = look;
+    this.applyLook();
+  }
+
+  applyLook() {
+    const u = this.grade.uniforms, l = this.look;
+    u.contrast.value = this.base.contrast;
+    for (const k of ['monoTint', 'warm', 'cool']) u[k].value.copy(this.base[k]);
+    for (const [k, v] of Object.entries(l)) {
+      if (!u[k]) continue;
+      if (Array.isArray(v)) u[k].value.set(...v); else u[k].value = v;
+    }
+    if (!('mono' in l)) u.mono.value = 0;
+    u.blur.value = 0;
+  }
+
+  resetLook() {
+    this.look = null;
+    const u = this.grade.uniforms;
+    u.contrast.value = this.base.contrast;
+    for (const k of ['monoTint', 'warm', 'cool']) u[k].value.copy(this.base[k]);
+    u.mono.value = 0; u.blur.value = 0;
   }
 
   // 0..1: how far the picture has drained to grey (the player is down)
-  speed(k) { this.grade.uniforms.blur.value = k; }
+  speed(k) { if (!this.look) this.grade.uniforms.blur.value = k; }
 
-  knockout(k) { this.grade.uniforms.mono.value = k; this.grade.uniforms.vignette.value += 0.35 * k; }
+  knockout(k) { if (this.look) return; this.grade.uniforms.mono.value = k; this.grade.uniforms.vignette.value += 0.35 * k; }
 
   setSize(w, h) {
     this.composer.setSize(w, h);
-    this.bloom.setSize(w / 2, h / 2);
+    const k = this.bloomScale ?? 0.5;
+    this.bloom.setSize(w * k, h * k);
+  }
+
+  // quality: MSAA samples (0 = none) and the size of the glow's buffers as a fraction of the screen
+  setQuality(samples, bloomScale) {
+    this.bloomScale = bloomScale;
+    for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (t.samples !== samples) { t.samples = samples; t.dispose(); } // rebuilt on next use
+    }
+    const s = this.renderer.getSize(new THREE.Vector2());
+    this.bloom.setSize(s.x * bloomScale, s.y * bloomScale);
   }
 
   render(scene, camera) {

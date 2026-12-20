@@ -177,6 +177,6 @@ export class JobContext {
   }
 
   blips() {
-    return this.marks.map((m) => ({ x: m.x, z: m.z, kind: m.vehicle ? 'target' : 'mission', big: !m.faint }));
+    return this.marks.map((m) => ({ x: m.x, z: m.z, kind: m.vehicle ? 'target' : 'mission', big: !m.faint, obj: !m.faint && !m.small }));
   }
 }

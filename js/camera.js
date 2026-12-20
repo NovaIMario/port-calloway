@@ -2,7 +2,7 @@
 // over-the-shoulder view while aiming. It pulls in when a building is between it and the player.
 import * as THREE from 'three';
 import { clamp, wrapAngle, forwardOf, rightOf } from './util.js';
-import { WATER_Y, CANAL, BRIDGES, HALF_ROAD, SIDEWALK, line } from './city.js';
+import { WATER_Y, CANAL, BRIDGES, HALF_ROAD, SIDEWALK, line, headHeight } from './city.js';
 
 // Near one of the bridges over the canal (within `pad` metres of the deck's edge).
 function nearDeck(x, z, pad) {
@@ -36,6 +36,36 @@ export class CameraRig {
   }
 
   snap() { this.snapNext = true; }
+
+  // Cinematic driving camera (V in a car): cuts every few seconds between a fixed shot from the
+  // roadside ahead, a low chase, an aerial chase and a camera by the wheel.
+  driveShot(dt, v, desired, look) {
+    const s = (this.shot ||= { t: 99, kind: 3, x: 0, y: 0, z: 0, side: 1 });
+    s.t += dt;
+    const passed = s.kind === 0 && Math.hypot(s.x - v.x, s.z - v.z) > 50;
+    if (s.t > 5.5 || passed) {
+      s.kind = (s.kind + 1 + Math.floor(Math.random() * 3)) % 4;
+      s.t = 0; s.side = Math.random() < 0.5 ? -1 : 1;
+      if (s.kind === 0) {
+        const mh = v.speed > 3 ? Math.atan2(v.vx, v.vz) : v.h, f = forwardOf(mh), r = rightOf(mh);
+        const ahead = clamp(v.speed * 2.2, 18, 45);
+        s.x = v.x + f.x * ahead + r.x * s.side * 5.5; s.z = v.z + f.z * ahead + r.z * s.side * 5.5; s.y = v.y + 1.1;
+      }
+      this.snapNext = true;
+    }
+    const f = forwardOf(v.h), r = rightOf(v.h);
+    if (s.kind === 0) { desired.set(s.x, s.y, s.z); look.set(v.x, v.y + 0.8, v.z); }
+    else if (s.kind === 1) {
+      desired.set(v.x - f.x * (v.m.len * 0.5 + 4) + r.x * s.side * 1.6, v.y + 0.75, v.z - f.z * (v.m.len * 0.5 + 4) + r.z * s.side * 1.6);
+      look.set(v.x + f.x * 8, v.y + 0.9, v.z + f.z * 8);
+    } else if (s.kind === 2) {
+      desired.set(v.x - f.x * 24, v.y + 17, v.z - f.z * 24);
+      look.set(v.x + f.x * 10, v.y, v.z + f.z * 10);
+    } else {
+      desired.set(v.x + r.x * s.side * 2.6 - f.x * 1.2, v.y + 0.55, v.z + r.z * s.side * 2.6 - f.z * 1.2);
+      look.set(v.x + f.x * 12, v.y + 0.6, v.z + f.z * 12);
+    }
+  }
 
   // Where the middle of the screen points: what a free-aimed shot hits.
   aimRay(device = 'keyboard') {
@@ -81,6 +111,7 @@ export class CameraRig {
       desired.set(v.x - f.x * dist * Math.cos(ph * 0.6), v.y + M.height + dist * Math.sin(ph * 0.6) * 0.6, v.z - f.z * dist * Math.cos(ph * 0.6));
       look.set(v.x + f.x * 2.5, v.y + M.look + v.m.hgt * 0.3, v.z + f.z * 2.5);
       const fov = 64 + Math.min(14, v.speed * 0.28);
+      if (this.cine) this.driveShot(dt, v, desired, look);
       if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 3); this.camera.updateProjectionMatrix(); }
     } else {
       // through a scope the view is zoomed, so the mouse turns it more slowly
@@ -126,6 +157,8 @@ export class CameraRig {
     const boat = v?.m.boat;
     if (desired.y < (boat ? WATER_Y + 0.9 : -1)) desired.y = boat ? WATER_Y + 0.9 : -1;
     if (boat && (nearDeck(v.x, v.z, 8) || nearDeck(desired.x, desired.z, 3))) desired.y = Math.min(desired.y, -1.25);
+    // and never inside the headland's slope
+    { const hh = headHeight(desired.x, desired.z); if (hh !== null && desired.y < hh + 1.2) desired.y = hh + 1.2; }
     if (this.snapNext) { this.pos.copy(desired); this.look.copy(look); this.snapNext = false; }
     this.pos.lerp(desired, 1 - Math.exp(-rate * dt));
     this.look.lerp(look, 1 - Math.exp(-lookRate * dt));

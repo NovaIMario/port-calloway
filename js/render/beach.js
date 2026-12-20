@@ -33,8 +33,14 @@ function towel(g, b) {
   g.quad(Q(-0.45, 0.005, 0.55), Q(0.45, 0.005, 0.55), Q(0.45, 0.005, 0.7), Q(-0.45, 0.005, 0.7), [0, 1, 0], UV, 0xf8f8f2);
   if (b.lounger) {
     const L = at(b.x + Math.cos(b.h) * 1.3, CURB, b.z - Math.sin(b.h) * 1.3, b.h);
-    const a = L(-0.35, 0.35, -1), d = L(0.35, 0.35, 0.5);
-    g.box(Math.min(a[0], d[0]), CURB + 0.3, Math.min(a[2], d[2]), Math.max(a[0], d[0]), CURB + 0.38, Math.max(a[2], d[2]), 0xf4f4f0, { bottom: true });
+    // the seat, turned with the towel (people lie on it: beachlife.js)
+    const c = Math.cos(b.h), sn = Math.sin(b.h), U = [c, 0, -sn], Wd = [sn, 0, c];
+    const lo = 0.3, hi = 0.38;
+    g.quad(L(-0.35, hi, -1), L(0.35, hi, -1), L(0.35, hi, 0.5), L(-0.35, hi, 0.5), [0, 1, 0], UV, 0xf4f4f0);
+    g.quad(L(-0.35, lo, 0.5), L(0.35, lo, 0.5), L(0.35, lo, -1), L(-0.35, lo, -1), [0, -1, 0], UV, 0xe4e4e0);
+    g.quad(L(0.35, lo, -1), L(0.35, lo, 0.5), L(0.35, hi, 0.5), L(0.35, hi, -1), U, UV, 0xf4f4f0);
+    g.quad(L(-0.35, lo, 0.5), L(-0.35, lo, -1), L(-0.35, hi, -1), L(-0.35, hi, 0.5), [-U[0], 0, -U[2]], UV, 0xf4f4f0);
+    g.quad(L(-0.35, lo, -1), L(0.35, lo, -1), L(0.35, hi, -1), L(-0.35, hi, -1), [-Wd[0], 0, -Wd[2]], UV, 0xf4f4f0);
     // the back rest, tilted up
     const b0 = L(-0.35, 0.38, 0.5), b1 = L(0.35, 0.38, 0.5), b2 = L(0.35, 1.0, 1.0), b3 = L(-0.35, 1.0, 1.0);
     g.quad(b0, b1, b2, b3, [0, 0.6, -0.8], UV, 0xf4f4f0);
